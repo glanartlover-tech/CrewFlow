@@ -40,11 +40,14 @@
             </svg>
           </div>
           <div>
-            <h1 class="text-base font-extrabold text-slate-900 leading-none tracking-tight">CrewFlow</h1>
+            <h1 id="header-brand-name" class="text-base font-extrabold text-slate-900 leading-none tracking-tight">CrewFlow</h1>
             <p class="text-[11px] font-medium text-slate-500 mt-0.5">Field Crew Scheduler</p>
           </div>
         </div>
-        <span id="header-date" class="text-[11px] font-semibold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200/80">Today</span>
+        <div class="flex items-center gap-2">
+          <button id="lang-toggle-btn" onclick="toggleLanguage()" class="hidden text-[11px] font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-full border border-slate-200 transition">Español</button>
+          <span id="header-date" class="text-[11px] font-semibold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200/80">Today</span>
+        </div>
       </div>
 
       <div id="role-tabs-bar" class="hidden grid grid-cols-3 bg-slate-100 p-1 rounded-xl border border-slate-200/80 gap-1" role="tablist">
@@ -64,6 +67,43 @@
     </header>
 
     <main class="flex-1 overflow-y-auto bg-slate-900 p-4 pb-24">
+      <!-- OWNER SIGN-IN / FIRST-TIME SETUP -->
+      <section id="view-auth" class="hidden space-y-4 pt-6">
+        <div class="bg-white rounded-3xl p-6 shadow-xl border border-slate-200 space-y-4">
+          <div class="text-center space-y-1">
+            <h2 id="auth-title" class="text-xl font-extrabold text-slate-900">Owner Sign In</h2>
+            <p id="auth-subtitle" class="text-xs text-slate-500">Enter your password to manage jobs &amp; workers.</p>
+          </div>
+          <form id="form-setup" onsubmit="handleOwnerSetup(event)" class="hidden space-y-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Business Name</label>
+              <input type="text" id="setup-biz-name" required placeholder="Your Company Name" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Business Phone</label>
+              <input type="tel" id="setup-biz-phone" placeholder="(555) 123-4567" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Business Email</label>
+              <input type="email" id="setup-biz-email" placeholder="you@company.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Create Owner Password</label>
+              <input type="password" id="setup-password" required placeholder="Choose a password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <button type="submit" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm transition">Create Owner Account</button>
+          </form>
+          <form id="form-login" onsubmit="handleOwnerLogin(event)" class="hidden space-y-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Owner Password</label>
+              <input type="password" id="login-password" required placeholder="Enter password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <p id="login-error" class="hidden text-xs font-semibold text-red-600"></p>
+            <button type="submit" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm transition">Sign In</button>
+          </form>
+        </div>
+      </section>
+
       <section id="view-owner" class="space-y-4">
         <div class="grid grid-cols-3 gap-2.5">
           <div class="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-sm">
@@ -82,12 +122,15 @@
 
         <div class="flex items-center justify-between pt-1">
           <h2 class="text-base font-bold text-white">Dispatch Schedule</h2>
-          <button onclick="openAddJobModal()" class="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-sm font-semibold px-3.5 py-2 rounded-xl shadow-sm shadow-blue-600/25 transition">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-            </svg>
-            Add New Job
-          </button>
+          <div class="flex items-center gap-2">
+            <button onclick="openWorkersModal()" class="inline-flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-3 py-2 rounded-xl border border-slate-600 transition">Workers</button>
+            <button onclick="openAddJobModal()" class="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-sm font-semibold px-3.5 py-2 rounded-xl shadow-sm shadow-blue-600/25 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+              Add New Job
+            </button>
+          </div>
         </div>
 
         <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1" id="owner-filters">
@@ -102,19 +145,15 @@
       </section>
 
       <section id="view-worker" class="hidden space-y-4">
-        <div class="bg-slate-900 text-white rounded-2xl p-4 shadow-md">
+        <div class="bg-slate-900 text-white rounded-2xl p-4 shadow-md border border-slate-700">
           <div class="flex items-center justify-between gap-3">
             <div>
-              <p class="text-[11px] font-semibold text-blue-300 uppercase tracking-wider">Field Crew Mode</p>
-              <h2 class="text-lg font-bold mt-0.5">My Daily Jobs</h2>
+              <p id="lbl-worker-mode" class="text-[11px] font-semibold text-blue-300 uppercase tracking-wider">Field Crew Mode</p>
+              <h2 id="lbl-worker-title" class="text-lg font-bold mt-0.5">My Daily Jobs</h2>
             </div>
             <div class="flex items-center gap-2 bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5">
-              <span class="text-xs text-slate-400 font-medium">Worker:</span>
-              <select id="tech-selector" onchange="changeTech(this.value)" class="bg-transparent text-sm font-bold text-white focus:outline-none cursor-pointer">
-                <option value="Mike" class="text-slate-900">Mike</option>
-                <option value="Sarah" class="text-slate-900">Sarah</option>
-                <option value="Alex" class="text-slate-900">Alex</option>
-              </select>
+              <span id="lbl-worker-select" class="text-xs text-slate-400 font-medium">Worker:</span>
+              <select id="tech-selector" onchange="changeTech(this.value)" class="bg-transparent text-sm font-bold text-white focus:outline-none cursor-pointer"></select>
             </div>
           </div>
           <p id="tech-summary-line" class="text-xs text-slate-300 mt-2">Loading assigned jobs...</p>
@@ -223,8 +262,28 @@
 
     <footer id="app-footer" class="sticky bottom-0 z-20 bg-white border-t border-slate-200 px-4 py-2.5 flex items-center justify-between text-[11px] text-slate-500">
       <span>Live Sync Enabled</span>
-      <button onclick="resetDemoData()" class="font-semibold text-blue-600 hover:underline">Reset Jobs</button>
+      <button onclick="resetDemoData()" class="font-semibold text-red-600 hover:underline">Clear / Reset All Jobs</button>
     </footer>
+
+    <!-- MODAL: MANAGE WORKERS -->
+    <div id="modal-workers" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:p-4">
+      <div class="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+          <div>
+            <h3 class="text-lg font-bold text-slate-900">Manage Workers</h3>
+            <p class="text-xs text-slate-500">Add real team members and share their link.</p>
+          </div>
+          <button onclick="closeWorkersModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600">✕</button>
+        </div>
+        <div class="p-5 space-y-4 overflow-y-auto">
+          <form onsubmit="handleAddWorker(event)" class="flex gap-2">
+            <input type="text" id="new-worker-name" required placeholder="Worker name (e.g. Carlos)" class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <button type="submit" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold transition">Add</button>
+          </form>
+          <div id="workers-list" class="space-y-2"></div>
+        </div>
+      </div>
+    </div>
 
     <!-- MODAL: ADD NEW JOB -->
     <div id="modal-add-job" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:p-4">
@@ -436,14 +495,55 @@
     }
 
     let jobs = [];
+    let appSettings = { setupComplete: false, businessName: 'CrewFlow', phone: '', email: '', workers: [] };
+    let currentLang = 'en';
     let currentView = 'owner';
     let currentFilter = 'All';
-    let ownerJobsVisible = false;
-    let currentTech = 'Mike';
+    let ownerJobsVisible = true;
+    let currentTech = '';
     let activeJobId = null;
     let selectedCustomerJobId = null;
     let stagedPhotoDataUrl = null;
     let toastTimer = null;
+
+    const I18N = {
+      en: {
+        mode: 'Field Crew Mode',
+        title: 'My Daily Jobs',
+        worker: 'Worker:',
+        navigate: 'Navigate',
+        call: 'Call',
+        sms: 'Text',
+        start: 'Start Job',
+        complete: 'Mark Complete',
+        doneBanner: 'Done! Proof sent to Owner & Customer.',
+        noJobs: 'No jobs assigned yet',
+        toggle: 'Español'
+      },
+      es: {
+        mode: 'Modo de Equipo',
+        title: 'Mis Trabajos de Hoy',
+        worker: 'Trabajador:',
+        navigate: 'Mapa',
+        call: 'Llamar',
+        sms: 'Mensaje',
+        start: 'Iniciar',
+        complete: 'Completar',
+        doneBanner: '¡Listo! Prueba enviada al Dueño y Cliente.',
+        noJobs: 'No hay trabajos asignados',
+        toggle: 'English'
+      }
+    };
+
+    function toggleLanguage() {
+      currentLang = currentLang === 'en' ? 'es' : 'en';
+      const t = I18N[currentLang];
+      document.getElementById('lang-toggle-btn').textContent = t.toggle;
+      document.getElementById('lbl-worker-mode').textContent = t.mode;
+      document.getElementById('lbl-worker-title').textContent = t.title;
+      document.getElementById('lbl-worker-select').textContent = t.worker;
+      renderWorkerView();
+    }
 
     document.addEventListener('DOMContentLoaded', async () => {
       const dateEl = document.getElementById('header-date');
@@ -452,19 +552,23 @@
         dateEl.textContent = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
       }
 
+      await loadSettingsFromServer();
+
       // Detect which real view to open from the URL
       const path = window.location.pathname;
       const tabsBar = document.getElementById('role-tabs-bar');
       const footer = document.getElementById('app-footer');
+      const langBtn = document.getElementById('lang-toggle-btn');
 
       if (path.startsWith('/worker/')) {
-        const techName = decodeURIComponent(path.split('/worker/')[1] || 'Mike');
-        currentTech = techName;
-        const techSelect = document.getElementById('tech-selector');
-        if (techSelect) techSelect.value = techName;
+        const techName = decodeURIComponent(path.split('/worker/')[1] || '');
+        currentTech = techName || (appSettings.workers[0] || '');
         if (tabsBar) tabsBar.classList.add('hidden');
         if (footer) footer.classList.add('hidden');
+        if (langBtn) langBtn.classList.remove('hidden');
         currentView = 'worker';
+        await loadJobsFromServer();
+        switchView('worker');
       } else if (path.startsWith('/pay/')) {
         const jobId = Number(path.split('/pay/')[1]);
         if (jobId) selectedCustomerJobId = jobId;
@@ -473,15 +577,173 @@
         const pickerWrap = document.getElementById('cust-job-picker-wrap');
         if (pickerWrap) pickerWrap.classList.add('hidden');
         currentView = 'customer';
+        await loadJobsFromServer();
+        switchView('customer');
       } else {
-        // Owner view (/owner or /)
+        // Owner view (/owner or /) — require owner setup or login
         if (tabsBar) tabsBar.classList.add('hidden');
-        currentView = 'owner';
+        if (sessionStorage.getItem('crewflow_owner_auth') === '1' && appSettings.setupComplete) {
+          currentView = 'owner';
+          await loadJobsFromServer();
+          switchView('owner');
+        } else {
+          showAuthScreen();
+        }
       }
-
-      await loadJobsFromServer();
-      switchView(currentView);
     });
+
+    async function loadSettingsFromServer() {
+      try {
+        const res = await fetch('/api/settings');
+        if (res.ok) {
+          appSettings = await res.json();
+          const brand = document.getElementById('header-brand-name');
+          if (brand && appSettings.businessName) brand.textContent = appSettings.businessName;
+          syncWorkerDropdowns();
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function syncWorkerDropdowns() {
+      const techSel = document.getElementById('tech-selector');
+      const jobTech = document.getElementById('job-tech');
+      const workers = appSettings.workers || [];
+      if (techSel) {
+        techSel.innerHTML = workers.length
+          ? workers.map(w => `<option value="${escapeAttr(w)}" class="text-slate-900">${escapeHtml(w)}</option>`).join('')
+          : `<option value="" class="text-slate-900">All</option>`;
+        if (currentTech) techSel.value = currentTech;
+      }
+      if (jobTech) {
+        jobTech.innerHTML = `<option value="All">All Workers (Open)</option>` +
+          workers.map(w => `<option value="${escapeAttr(w)}">${escapeHtml(w)}</option>`).join('');
+      }
+    }
+
+    function showAuthScreen() {
+      document.getElementById('view-owner').classList.add('hidden');
+      document.getElementById('view-worker').classList.add('hidden');
+      document.getElementById('view-customer').classList.add('hidden');
+      document.getElementById('app-footer').classList.add('hidden');
+      document.getElementById('view-auth').classList.remove('hidden');
+
+      if (!appSettings.setupComplete) {
+        document.getElementById('auth-title').textContent = 'Set Up Your Business';
+        document.getElementById('auth-subtitle').textContent = 'Create your Owner account to start dispatching jobs.';
+        document.getElementById('form-setup').classList.remove('hidden');
+        document.getElementById('form-login').classList.add('hidden');
+      } else {
+        document.getElementById('auth-title').textContent = appSettings.businessName || 'Owner Sign In';
+        document.getElementById('auth-subtitle').textContent = 'Enter your owner password to continue.';
+        document.getElementById('form-setup').classList.add('hidden');
+        document.getElementById('form-login').classList.remove('hidden');
+      }
+    }
+
+    async function handleOwnerSetup(e) {
+      e.preventDefault();
+      const payload = {
+        businessName: document.getElementById('setup-biz-name').value.trim(),
+        phone: document.getElementById('setup-biz-phone').value.trim(),
+        email: document.getElementById('setup-biz-email').value.trim(),
+        password: document.getElementById('setup-password').value
+      };
+      const res = await fetch('/api/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        const data = await res.json();
+        appSettings = data.settings;
+        sessionStorage.setItem('crewflow_owner_auth', '1');
+        document.getElementById('view-auth').classList.add('hidden');
+        document.getElementById('app-footer').classList.remove('hidden');
+        const brand = document.getElementById('header-brand-name');
+        if (brand) brand.textContent = appSettings.businessName;
+        await loadJobsFromServer();
+        switchView('owner');
+        showToast('Business account created!');
+      }
+    }
+
+    async function handleOwnerLogin(e) {
+      e.preventDefault();
+      const password = document.getElementById('login-password').value;
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password })
+      });
+      if (!res.ok) {
+        const err = document.getElementById('login-error');
+        err.textContent = 'Incorrect password. Try again.';
+        err.classList.remove('hidden');
+        return;
+      }
+      sessionStorage.setItem('crewflow_owner_auth', '1');
+      document.getElementById('view-auth').classList.add('hidden');
+      document.getElementById('app-footer').classList.remove('hidden');
+      await loadJobsFromServer();
+      switchView('owner');
+    }
+
+    function openWorkersModal() {
+      renderWorkersList();
+      document.getElementById('modal-workers').classList.remove('hidden');
+    }
+    function closeWorkersModal() {
+      document.getElementById('modal-workers').classList.add('hidden');
+    }
+    function renderWorkersList() {
+      const list = document.getElementById('workers-list');
+      const workers = appSettings.workers || [];
+      if (workers.length === 0) {
+        list.innerHTML = `<p class="text-xs text-slate-500 text-center py-4">No workers added yet. Add your first team member above.</p>`;
+        return;
+      }
+      list.innerHTML = workers.map(w => {
+        const link = `${window.location.origin}/worker/${encodeURIComponent(w)}`;
+        return `
+          <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3">
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-slate-900 truncate">${escapeHtml(w)}</p>
+              <a href="${link}" target="_blank" class="text-[11px] text-blue-600 hover:underline truncate block">${link}</a>
+            </div>
+            <button onclick="removeWorker('${escapeAttr(w)}')" class="text-xs font-semibold text-red-600 hover:underline shrink-0">Remove</button>
+          </div>`;
+      }).join('');
+    }
+    async function handleAddWorker(e) {
+      e.preventDefault();
+      const input = document.getElementById('new-worker-name');
+      const name = input.value.trim();
+      if (!name) return;
+      const res = await fetch('/api/workers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        appSettings.workers = data.workers;
+        input.value = '';
+        syncWorkerDropdowns();
+        renderWorkersList();
+        showToast(`${name} added!`);
+      }
+    }
+    async function removeWorker(name) {
+      const res = await fetch(`/api/workers/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      if (res.ok) {
+        const data = await res.json();
+        appSettings.workers = data.workers;
+        syncWorkerDropdowns();
+        renderWorkersList();
+      }
+    }
 
     async function loadJobsFromServer() {
       try {
@@ -491,9 +753,24 @@
         renderAll();
       } catch (err) {
         console.error(err);
-        jobs = getInitialJobs();
+        jobs = [];
         renderAll();
-        showToast('Offline preview mode (server not connected)');
+      }
+    }
+
+    async function resetDemoData() {
+      try {
+        const res = await fetch('/api/reset', { method: 'POST' });
+        if (!res.ok) throw new Error('Reset failed');
+        jobs = await res.json();
+        currentFilter = 'All';
+        selectedCustomerJobId = null;
+        updateFilterPillStyles();
+        renderAll();
+        showToast('All jobs cleared — starting fresh!');
+      } catch (err) {
+        console.error(err);
+        showToast('Could not reset jobs');
       }
     }
 
@@ -641,18 +918,21 @@
     function openCustomerInvoice(jobId) { selectedCustomerJobId = jobId; switchView('customer'); }
 
     function renderWorkerView() {
-      const assigned = jobs.filter(j => j.tech === currentTech || j.tech === 'All');
+      const t = I18N[currentLang];
+      const assigned = jobs.filter(j => !currentTech || j.tech === currentTech || j.tech === 'All');
       const remaining = assigned.filter(j => j.status === 'Scheduled' || j.status === 'In Progress').length;
-      document.getElementById('tech-summary-line').textContent = `${assigned.length} job${assigned.length === 1 ? '' : 's'} assigned to ${currentTech} today • ${remaining} remaining`;
+      document.getElementById('tech-summary-line').textContent = `${assigned.length} job${assigned.length === 1 ? '' : 's'} • ${remaining} remaining`;
       const listEl = document.getElementById('tech-jobs-list');
       if (assigned.length === 0) {
-        listEl.innerHTML = `<div class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center"><p class="text-sm font-bold text-slate-700">No jobs assigned to ${currentTech}</p></div>`;
+        listEl.innerHTML = `<div class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center"><p class="text-sm font-bold text-slate-700">${t.noJobs}</p></div>`;
         return;
       }
       listEl.innerHTML = assigned.map(job => {
         const isDone = job.status === 'Done' || job.status === 'Paid';
         const isOpenJob = job.tech === 'All';
         const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(job.address)}`;
+        const cleanPhone = String(job.phone || '').replace(/[^\d+]/g, '');
+        const smsBody = encodeURIComponent(`Hi ${job.client}, this is ${appSettings.businessName || 'your crew'} regarding your job today.`);
         const workerCardStyle = isOpenJob
           ? 'bg-purple-100 border-2 border-purple-400 border-l-[6px] border-l-purple-600 shadow-lg shadow-slate-950/35'
           : isDone
@@ -663,7 +943,7 @@
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-1.5">
                 <span class="text-xs font-extrabold ${isOpenJob ? 'text-purple-800 bg-purple-100 border border-purple-200' : 'text-blue-700 bg-blue-50'} px-2.5 py-1 rounded-lg">${job.time}</span>
-                ${isOpenJob ? `<span class="text-[10px] font-extrabold text-white bg-purple-600 px-2 py-0.5 rounded-full uppercase tracking-wide">Open to All</span>` : ''}
+                ${isOpenJob ? `<span class="text-[10px] font-extrabold text-white bg-purple-600 px-2 py-0.5 rounded-full uppercase tracking-wide">Open</span>` : ''}
               </div>
               ${isDone ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Done ✓</span>` : getStatusBadge(job.status)}
             </div>
@@ -672,15 +952,16 @@
               <p class="text-sm font-medium text-slate-700 mt-0.5">${escapeHtml(job.service)}</p>
               <p class="text-xs text-slate-500 mt-1">${escapeHtml(job.address)}</p>
             </div>
-            <div class="grid grid-cols-2 gap-2 pt-1">
-              <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" class="py-3 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 transition">Navigate</a>
-              <button onclick="handleCallText('${escapeAttr(job.client)}', '${escapeAttr(job.phone)}')" class="py-3 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 transition">Call / Text</button>
+            <div class="grid grid-cols-3 gap-2 pt-1">
+              <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" class="py-3 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center justify-center transition">${t.navigate}</a>
+              <a href="tel:${cleanPhone}" class="py-3 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center justify-center transition">${t.call}</a>
+              <a href="sms:${cleanPhone}?body=${smsBody}" class="py-3 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center justify-center transition">${t.sms}</a>
             </div>
             ${isDone
-              ? `<div class="w-full py-3.5 px-3 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold flex items-center justify-center gap-2 text-center">Done! Proof sent to Owner &amp; Customer.</div>`
+              ? `<div class="w-full py-3.5 px-3 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold flex items-center justify-center gap-2 text-center">${t.doneBanner}</div>`
               : `<div class="flex gap-2">
-                  ${job.status === 'Scheduled' ? `<button onclick="startJob(${job.id})" class="flex-1 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm transition">Start Job</button>` : ''}
-                  <button onclick="openCompleteModal(${job.id})" class="flex-1 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm transition">Mark Complete</button>
+                  ${job.status === 'Scheduled' ? `<button onclick="startJob(${job.id})" class="flex-1 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm transition">${t.start}</button>` : ''}
+                  <button onclick="openCompleteModal(${job.id})" class="flex-1 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm transition">${t.complete}</button>
                 </div>`}
           </article>`;
       }).join('');
