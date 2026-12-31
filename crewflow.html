@@ -252,7 +252,7 @@
       </section>
     </main>
 
-    <footer id="app-footer" class="sticky bottom-0 z-20 bg-white border-t border-slate-200 px-4 py-2.5 flex items-center justify-between text-[11px] text-slate-500">
+    <footer id="app-footer" class="hidden sticky bottom-0 z-20 bg-white border-t border-slate-200 px-4 py-2.5 flex items-center justify-between text-[11px] text-slate-500">
       <button onclick="logoutOwner()" class="font-semibold text-slate-700 hover:text-slate-900">Log Out</button>
       <button onclick="resetDemoData()" class="font-semibold text-red-600 hover:underline">Clear My Jobs</button>
     </footer>
@@ -447,6 +447,69 @@
       }
     };
 
+    function apiHeaders() {
+      const h = { 'Content-Type': 'application/json' };
+      if (currentBizId) h['X-Biz-Id'] = currentBizId;
+      return h;
+    }
+
+    function switchView(viewName) {
+      currentView = viewName;
+      document.getElementById('view-auth').classList.add('hidden');
+      document.getElementById('view-owner').classList.toggle('hidden', viewName !== 'owner');
+      document.getElementById('view-worker').classList.toggle('hidden', viewName !== 'worker');
+      document.getElementById('view-customer').classList.toggle('hidden', viewName !== 'customer');
+      renderAll();
+    }
+
+    function setFilter(status) {
+      currentFilter = status;
+      ownerJobsVisible = true;
+      updateFilterPillStyles();
+      renderOwnerView();
+    }
+
+    function updateFilterPillStyles() {
+      document.querySelectorAll('.filter-pill').forEach(btn => {
+        const active = btn.getAttribute('data-filter') === currentFilter;
+        btn.className = active
+          ? 'filter-pill shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-blue-600 text-white transition'
+          : 'filter-pill shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition';
+      });
+    }
+
+    function toggleOwnerJobs() {
+      ownerJobsVisible = !ownerJobsVisible;
+      renderOwnerView();
+    }
+
+    function getStatusBadge(status) {
+      const map = {
+        'Scheduled': 'bg-slate-100 text-slate-700 border-slate-200',
+        'In Progress': 'bg-amber-50 text-amber-700 border-amber-200',
+        'Done': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        'Paid': 'bg-blue-50 text-blue-700 border-blue-200'
+      };
+      const cls = map[status] || map['Scheduled'];
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${cls}">${escapeHtml(status)}</span>`;
+    }
+
+    function syncWorkerDropdowns() {
+      const workers = appSettings.workers || [];
+      const jobTechSelect = document.getElementById('job-tech');
+      if (jobTechSelect) {
+        jobTechSelect.innerHTML = `<option value="All">All Workers (Open)</option>` +
+          workers.map(w => `<option value="${escapeAttr(w)}">${escapeHtml(w)}</option>`).join('');
+      }
+      const techSelector = document.getElementById('tech-selector');
+      if (techSelector) {
+        const options = workers.length > 0 ? workers : (currentTech ? [currentTech] : []);
+        techSelector.innerHTML = options.length > 0
+          ? options.map(w => `<option value="${escapeAttr(w)}" ${w === currentTech ? 'selected' : ''}>${escapeHtml(w)}</option>`).join('')
+          : `<option value="">All</option>`;
+      }
+    }
+
     function toggleLanguage() {
       currentLang = currentLang === 'en' ? 'es' : 'en';
       const t = I18N[currentLang];
@@ -472,10 +535,17 @@
     }
 
     function copyWorkerLink(link) {
-    function apiHeaders() {
-      const h = { 'Content-Type': 'application/json' };
-      if (currentBizId) h['X-Biz-Id'] = currentBizId;
-      return h;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).then(() => showToast('Worker link copied!'));
+      } else {
+        const temp = document.createElement('input');
+        temp.value = link;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand('copy');
+        document.body.removeChild(temp);
+        showToast('Worker link copied!');
+      }
     }
 
     function setAuthMode(mode) {
@@ -536,6 +606,7 @@
       document.getElementById('app-footer').classList.remove('hidden');
       const brand = document.getElementById('header-brand-name');
       if (brand) brand.textContent = appSettings.businessName;
+      syncWorkerDropdowns();
       await loadJobsFromServer();
       switchView('owner');
       showToast('Private business account created!');
@@ -565,6 +636,7 @@
       document.getElementById('app-footer').classList.remove('hidden');
       const brand = document.getElementById('header-brand-name');
       if (brand) brand.textContent = appSettings.businessName;
+      syncWorkerDropdowns();
       await loadJobsFromServer();
       switchView('owner');
     }
@@ -622,7 +694,13 @@
         method: 'DELETE',
         headers: apiHeaders()
       });
-      renderAll();
+      if (res.ok) {
+        const data = await res.json();
+        appSettings.workers = data.workers;
+        syncWorkerDropdowns();
+        renderWorkersList();
+        showToast(`${name} removed`);
+      }
     }
 
     function changeTech(techName) { currentTech = techName; renderWorkerView(); }
@@ -701,7 +779,7 @@
           <article class="${cardStyle} rounded-2xl p-4 transition">
             <div class="flex items-start justify-between gap-2 mb-2">
               <div class="flex items-center flex-wrap gap-1.5">
-                <span class="text-xs font-bold ${isOpenJob ? 'text-purple-900 bg-purple-100 border border-purple-200' : 'text-slate-900 bg-slate-100'} px-2 py-0.5 rounded-md">${job.time}</span>
+                <span class="text-xs font-bold ${isOpenJob ? 'text-purple-900 bg-purple-100 border border-purple-200' : 'text-slate-900 bg-slate-100'} px-2 py-0.5 rounded-md">${escapeHtml(job.time)}</span>
                 ${isOpenJob ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-600 text-white uppercase tracking-wide">Open Job</span>` : ''}
                 ${getStatusBadge(job.status)}
               </div>
@@ -712,12 +790,12 @@
             <div class="flex items-center gap-1.5 text-xs text-slate-500 mt-2"><span class="truncate">${escapeHtml(job.address)}</span></div>
             <div class="flex items-center justify-between pt-3 mt-3 border-t border-slate-100">
               <div class="flex items-center gap-2">
-                <div class="w-6 h-6 rounded-full ${job.tech === 'All' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'} text-[11px] font-bold flex items-center justify-center">${job.tech === 'All' ? '★' : job.tech.charAt(0)}</div>
-                <span class="text-xs font-semibold text-slate-700">${job.tech === 'All' ? 'All Workers' : job.tech}</span>
+                <div class="w-6 h-6 rounded-full ${job.tech === 'All' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'} text-[11px] font-bold flex items-center justify-center">${job.tech === 'All' ? '★' : escapeHtml(job.tech.charAt(0))}</div>
+                <span class="text-xs font-semibold text-slate-700">${job.tech === 'All' ? 'All Workers' : escapeHtml(job.tech)}</span>
               </div>
               ${isCompleted
                 ? `<button onclick="openCustomerInvoice(${job.id})" class="inline-flex items-center gap-1 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-3 py-1.5 rounded-lg transition">Preview Customer Invoice →</button>`
-                : `<button onclick="jumpToWorkerJob('${job.tech === 'All' ? (appSettings.workers[0] || '') : job.tech}')" class="text-xs font-semibold text-blue-600 hover:underline">${job.tech === 'All' ? 'Open in Worker View →' : `Open in ${job.tech}'s View →`}</button>`}
+                : `<button onclick="jumpToWorkerJob('${escapeAttr(job.tech === 'All' ? (appSettings.workers[0] || '') : job.tech)}')" class="text-xs font-semibold text-blue-600 hover:underline">${job.tech === 'All' ? 'Open in Worker View →' : `Open in ${escapeHtml(job.tech)}'s View →`}</button>`}
             </div>
           </article>`;
       }).join('');
@@ -751,7 +829,7 @@
           <article class="${workerCardStyle} rounded-2xl p-4 space-y-3">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-1.5">
-                <span class="text-xs font-extrabold ${isOpenJob ? 'text-purple-800 bg-purple-100 border border-purple-200' : 'text-blue-700 bg-blue-50'} px-2.5 py-1 rounded-lg">${job.time}</span>
+                <span class="text-xs font-extrabold ${isOpenJob ? 'text-purple-800 bg-purple-100 border border-purple-200' : 'text-blue-700 bg-blue-50'} px-2.5 py-1 rounded-lg">${escapeHtml(job.time)}</span>
                 ${isOpenJob ? `<span class="text-[10px] font-extrabold text-white bg-purple-600 px-2 py-0.5 rounded-full uppercase tracking-wide">Open</span>` : ''}
               </div>
               ${isDone ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Done ✓</span>` : getStatusBadge(job.status)}
