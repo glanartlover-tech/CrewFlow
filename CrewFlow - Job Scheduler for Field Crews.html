@@ -1,0 +1,1170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CrewFlow — Job Scheduler for Field Crews</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes stampPop {
+      0% { transform: scale(1.8) rotate(-18deg); opacity: 0; }
+      100% { transform: scale(1) rotate(-12deg); opacity: 1; }
+    }
+    .paid-stamp {
+      transform: rotate(-12deg);
+      animation: stampPop 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes toastIn {
+      from { transform: translateY(16px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .toast-enter { animation: toastIn 0.25s ease-out forwards; }
+  </style>
+</head>
+<body class="bg-slate-200/80 min-h-screen flex justify-center sm:py-6 sm:px-4 antialiased text-slate-900">
+
+  <div class="w-full max-w-md bg-white sm:rounded-[2rem] shadow-2xl shadow-slate-900/15 border border-slate-200/90 flex flex-col min-h-screen sm:min-h-[820px] sm:max-h-[90vh] overflow-hidden relative">
+
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 pt-4 pb-3 space-y-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shadow-blue-600/30">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+          </div>
+          <div>
+            <h1 id="header-brand-name" class="text-base font-extrabold text-slate-900 leading-none tracking-tight">CrewFlow</h1>
+            <p class="text-[11px] font-medium text-slate-500 mt-0.5">Field Crew Scheduler</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="lang-toggle-btn" onclick="toggleLanguage()" class="hidden text-[11px] font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-full border border-slate-200 transition">Español</button>
+          <span id="header-date" class="text-[11px] font-semibold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200/80">Today</span>
+        </div>
+      </div>
+
+      <div id="role-tabs-bar" class="hidden grid grid-cols-3 bg-slate-100 p-1 rounded-xl border border-slate-200/80 gap-1" role="tablist">
+        <button id="tab-owner" onclick="switchView('owner')" class="flex flex-col items-center justify-center py-2 px-1.5 rounded-lg transition-all bg-white text-slate-900 shadow-sm">
+          <span class="text-[11px] sm:text-xs font-extrabold leading-tight">1. Owner View</span>
+          <span class="text-[9px] sm:text-[10px] font-medium text-blue-600 mt-0.5 leading-none">Dispatch</span>
+        </button>
+        <button id="tab-worker" onclick="switchView('worker')" class="flex flex-col items-center justify-center py-2 px-1.5 rounded-lg transition-all text-slate-600 hover:text-slate-900">
+          <span class="text-[11px] sm:text-xs font-extrabold leading-tight">2. Worker View</span>
+          <span class="text-[9px] sm:text-[10px] font-medium text-slate-500 mt-0.5 leading-none">My Daily Jobs</span>
+        </button>
+        <button id="tab-customer" onclick="switchView('customer')" class="flex flex-col items-center justify-center py-2 px-1.5 rounded-lg transition-all text-slate-600 hover:text-slate-900">
+          <span class="text-[11px] sm:text-xs font-extrabold leading-tight">3. Customer View</span>
+          <span class="text-[9px] sm:text-[10px] font-medium text-slate-500 mt-0.5 leading-none">Invoice &amp; Pay</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="flex-1 overflow-y-auto bg-slate-900 p-4 pb-24">
+      <!-- OWNER SIGN-IN / FIRST-TIME SETUP -->
+      <section id="view-auth" class="hidden space-y-4 pt-6">
+        <div class="bg-white rounded-3xl p-6 shadow-xl border border-slate-200 space-y-4">
+          <div class="text-center space-y-1">
+            <h2 id="auth-title" class="text-xl font-extrabold text-slate-900">Owner Sign In</h2>
+            <p id="auth-subtitle" class="text-xs text-slate-500">Enter your password to manage jobs &amp; workers.</p>
+          </div>
+          <form id="form-setup" onsubmit="handleOwnerSetup(event)" class="hidden space-y-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Business Name</label>
+              <input type="text" id="setup-biz-name" required placeholder="Your Company Name" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Business Phone</label>
+              <input type="tel" id="setup-biz-phone" placeholder="(555) 123-4567" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Business Email</label>
+              <input type="email" id="setup-biz-email" placeholder="you@company.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Create Owner Password</label>
+              <input type="password" id="setup-password" required placeholder="Choose a password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <button type="submit" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm transition">Create Owner Account</button>
+          </form>
+          <form id="form-login" onsubmit="handleOwnerLogin(event)" class="hidden space-y-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Owner Password</label>
+              <input type="password" id="login-password" required placeholder="Enter password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <p id="login-error" class="hidden text-xs font-semibold text-red-600"></p>
+            <button type="submit" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm transition">Sign In</button>
+          </form>
+        </div>
+      </section>
+
+      <section id="view-owner" class="space-y-4">
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-sm">
+            <p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Today's Jobs</p>
+            <p id="stat-total" class="text-2xl font-extrabold text-slate-900 mt-1">0</p>
+          </div>
+          <div class="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-sm">
+            <p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Completed</p>
+            <p id="stat-completed" class="text-2xl font-extrabold text-emerald-600 mt-1">0</p>
+          </div>
+          <div class="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-sm">
+            <p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Paid Revenue</p>
+            <p id="stat-revenue" class="text-xl font-extrabold text-blue-600 mt-1.5 leading-tight">$0</p>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between pt-1">
+          <h2 class="text-base font-bold text-white">Dispatch Schedule</h2>
+          <div class="flex items-center gap-2">
+            <button onclick="openWorkersModal()" class="inline-flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-3 py-2 rounded-xl border border-slate-600 transition">Workers</button>
+            <button onclick="openAddJobModal()" class="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-sm font-semibold px-3.5 py-2 rounded-xl shadow-sm shadow-blue-600/25 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+              Add New Job
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1" id="owner-filters">
+          <button onclick="setFilter('All')" data-filter="All" class="filter-pill shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-900 text-white transition">All</button>
+          <button onclick="setFilter('Scheduled')" data-filter="Scheduled" class="filter-pill shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition">Scheduled</button>
+          <button onclick="setFilter('In Progress')" data-filter="In Progress" class="filter-pill shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition">In Progress</button>
+          <button onclick="setFilter('Done')" data-filter="Done" class="filter-pill shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition">Done - Waiting Payment</button>
+          <button onclick="setFilter('Paid')" data-filter="Paid" class="filter-pill shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition">Paid</button>
+        </div>
+
+        <div id="owner-jobs-list" class="space-y-3"></div>
+      </section>
+
+      <section id="view-worker" class="hidden space-y-4">
+        <div class="bg-slate-900 text-white rounded-2xl p-4 shadow-md border border-slate-700">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <p id="lbl-worker-mode" class="text-[11px] font-semibold text-blue-300 uppercase tracking-wider">Field Crew Mode</p>
+              <h2 id="lbl-worker-title" class="text-lg font-bold mt-0.5">My Daily Jobs</h2>
+            </div>
+            <div class="flex items-center gap-2 bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5">
+              <span id="lbl-worker-select" class="text-xs text-slate-400 font-medium">Worker:</span>
+              <select id="tech-selector" onchange="changeTech(this.value)" class="bg-transparent text-sm font-bold text-white focus:outline-none cursor-pointer"></select>
+            </div>
+          </div>
+          <p id="tech-summary-line" class="text-xs text-slate-300 mt-2">Loading assigned jobs...</p>
+        </div>
+
+        <div id="tech-jobs-list" class="space-y-3.5"></div>
+      </section>
+
+      <section id="view-customer" class="hidden space-y-4">
+        <div class="bg-slate-900 text-white rounded-2xl p-3.5 shadow-md border border-slate-800">
+          <div class="flex items-center justify-between mb-1.5">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+                </svg>
+              </span>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-400">Text from CrewFlow</span>
+            </div>
+            <span class="text-[10px] text-slate-400">Just now</span>
+          </div>
+          <p id="cust-sms-preview" class="text-xs text-slate-200 leading-relaxed">"Hi! Your service is complete! View proof &amp; pay here."</p>
+        </div>
+
+        <div id="cust-job-picker-wrap" class="bg-white rounded-2xl p-3 border border-slate-200 flex items-center justify-between gap-2">
+          <label for="cust-job-select" class="text-xs font-bold text-slate-600 shrink-0">Viewing Invoice:</label>
+          <select id="cust-job-select" onchange="selectCustomerJob(Number(this.value))" class="flex-1 text-xs font-bold text-slate-900 bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+        </div>
+
+        <div id="cust-invoice-card" class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm relative overflow-hidden">
+          <div id="cust-paid-stamp" class="hidden pointer-events-none absolute top-14 right-5 z-10 border-4 border-emerald-600 text-emerald-600 font-black text-2xl px-3.5 py-1 rounded-lg tracking-widest uppercase paid-stamp bg-white/90">
+            PAID
+          </div>
+
+          <div class="flex items-start justify-between mb-4">
+            <div class="flex items-center gap-2.5">
+              <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
+              </div>
+              <div>
+                <h4 class="text-base font-extrabold text-slate-900 leading-tight">CrewFlow Home Services</h4>
+                <p class="text-[11px] text-slate-500">support@crewflow.demo • (555) 019-2834</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between bg-slate-50 rounded-xl p-3 border border-slate-200 text-xs mb-4">
+            <div>
+              <p class="text-slate-500 font-medium">Invoice</p>
+              <p id="cust-inv-number" class="font-bold text-slate-900">#CF-1041</p>
+            </div>
+            <div class="text-right">
+              <p class="text-slate-500 font-medium">Completed</p>
+              <p id="cust-inv-timestamp" class="font-bold text-slate-900">Today</p>
+            </div>
+          </div>
+
+          <div class="mb-4">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Billed To</p>
+            <p id="cust-inv-client" class="text-sm font-bold text-slate-900 mt-0.5">Client Name</p>
+            <p id="cust-inv-address" class="text-xs text-slate-600">123 Main St</p>
+          </div>
+
+          <div class="mb-4">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Proof of Completed Work</p>
+            <div class="rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
+              <img id="cust-inv-photo" src="" alt="Proof of work" class="w-full h-44 object-cover" />
+              <div class="px-3 py-2.5 bg-white border-t border-slate-100">
+                <p id="cust-inv-note" class="text-xs text-slate-700 italic">"Job completed neatly."</p>
+                <p id="cust-inv-tech" class="text-[11px] text-slate-400 font-medium mt-0.5">Completed by Worker</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="border-t border-b border-slate-200 py-3 space-y-2 mb-5">
+            <div class="flex items-center justify-between text-sm">
+              <span id="cust-inv-service" class="font-medium text-slate-800">Service Description</span>
+              <span id="cust-inv-subtotal" class="font-semibold text-slate-900">$185.00</span>
+            </div>
+            <div class="flex items-center justify-between text-base pt-2 border-t border-dashed border-slate-200">
+              <span class="font-bold text-slate-900">Total Due</span>
+              <span id="cust-inv-total" class="text-2xl font-extrabold text-slate-900">$185.00</span>
+            </div>
+          </div>
+
+          <button id="cust-btn-pay-now" onclick="simulateCustomerPayment()" class="w-full py-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white text-base font-extrabold shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+            </svg>
+            <span id="cust-btn-pay-label">Pay Now</span>
+          </button>
+
+          <p id="cust-receipt-msg" class="hidden text-center text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl py-3 px-3 mt-3">
+            Payment received! The Owner View is now marked PAID.
+          </p>
+        </div>
+
+        <div id="cust-empty-state" class="hidden bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center">
+          <p class="text-sm font-bold text-slate-700">No invoices ready yet</p>
+          <p class="text-xs text-slate-500 mt-1">Complete a job in the Worker View to generate a live customer invoice here.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer id="app-footer" class="sticky bottom-0 z-20 bg-white border-t border-slate-200 px-4 py-2.5 flex items-center justify-between text-[11px] text-slate-500">
+      <span>Live Sync Enabled</span>
+      <button onclick="resetDemoData()" class="font-semibold text-red-600 hover:underline">Clear / Reset All Jobs</button>
+    </footer>
+
+    <!-- MODAL: MANAGE WORKERS -->
+    <div id="modal-workers" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:p-4">
+      <div class="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+          <div>
+            <h3 class="text-lg font-bold text-slate-900">Manage Workers</h3>
+            <p class="text-xs text-slate-500">Add real team members and share their link.</p>
+          </div>
+          <button onclick="closeWorkersModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600">✕</button>
+        </div>
+        <div class="p-5 space-y-4 overflow-y-auto">
+          <form onsubmit="handleAddWorker(event)" class="flex gap-2">
+            <input type="text" id="new-worker-name" required placeholder="Worker name (e.g. Carlos)" class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <button type="submit" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold transition">Add</button>
+          </form>
+          <div id="workers-list" class="space-y-2"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: ADD NEW JOB -->
+    <div id="modal-add-job" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:p-4">
+      <div class="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 overflow-hidden max-h-[92vh] flex flex-col">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+          <div>
+            <h3 class="text-lg font-bold text-slate-900">Schedule New Job</h3>
+            <p class="text-xs text-slate-500">Instantly dispatches to the assigned tech.</p>
+          </div>
+          <button onclick="closeAddJobModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <form id="form-add-job" onsubmit="handleCreateJob(event)" class="p-5 space-y-3.5 overflow-y-auto">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Client Name</label>
+            <input type="text" id="job-client" required placeholder="e.g. Jordan Miller" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Phone Number</label>
+              <input type="tel" id="job-phone" required placeholder="(555) 234-5678" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Date (Calendar)</label>
+              <input type="date" id="job-date" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Scheduled Time</label>
+            <div class="grid grid-cols-3 gap-2">
+              <select id="job-hour" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6">6</option>
+                <option value="7">7</option>
+                <option value="8">8</option>
+                <option value="9" selected>9</option>
+                <option value="10">10</option>
+                <option value="11">11</option>
+                <option value="12">12</option>
+              </select>
+              <select id="job-minute" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                <option value="00" selected>:00</option>
+                <option value="15">:15</option>
+                <option value="30">:30</option>
+                <option value="45">:45</option>
+              </select>
+              <select id="job-ampm" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                <option value="AM" selected>AM</option>
+                <option value="PM">PM</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Service Address</label>
+            <input type="text" id="job-address" required placeholder="e.g. 412 Maple Ave, Apt 3B" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Service Type / Description</label>
+            <input type="text" id="job-service" required placeholder="e.g. Kitchen Deep Clean" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Price ($)</label>
+              <input type="number" id="job-price" required min="1" step="0.01" placeholder="185" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Assign Tech</label>
+              <select id="job-tech" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                <option value="All">All Workers (Open)</option>
+                <option value="Mike">Mike</option>
+                <option value="Sarah">Sarah</option>
+                <option value="Alex">Alex</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="pt-2 flex gap-2.5">
+            <button type="button" onclick="closeAddJobModal()" class="flex-1 py-3 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition">Cancel</button>
+            <button type="submit" class="flex-1 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm shadow-blue-600/30 transition">Dispatch Job</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODAL: JOB DONE PHOTO UPLOAD -->
+    <div id="modal-complete-job" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/70 backdrop-blur-xs p-0 sm:p-4">
+      <div class="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 overflow-hidden max-h-[94vh] flex flex-col">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-emerald-50/60">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Proof of Work</span>
+            <h3 class="text-lg font-bold text-slate-900" id="complete-job-title">Complete Job</h3>
+          </div>
+          <button onclick="closeCompleteModal()" class="w-8 h-8 rounded-full bg-white hover:bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="p-5 space-y-4 overflow-y-auto">
+          <div class="bg-slate-50 rounded-xl p-3 border border-slate-200 text-xs text-slate-600 flex items-center justify-between">
+            <span id="complete-job-client" class="font-semibold text-slate-900">Client</span>
+            <span id="complete-job-price" class="font-bold text-emerald-700">$0</span>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Upload "Job Done" Photo</label>
+            <label for="photo-file-input" class="block relative w-full h-48 rounded-2xl border-2 border-dashed border-slate-300 hover:border-blue-500 bg-slate-50 hover:bg-blue-50/30 transition cursor-pointer overflow-hidden">
+              <input type="file" id="photo-file-input" accept="image/*" class="hidden" onchange="handlePhotoSelected(event)" />
+              <div id="photo-empty-state" class="w-full h-full flex flex-col items-center justify-center text-center p-4">
+                <div class="w-12 h-12 rounded-2xl bg-blue-100 text-blue-600 flex items-center justify-center mb-2">
+                  <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                </div>
+                <p class="text-sm font-semibold text-slate-800">Tap to take or upload photo</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">JPG or PNG • Proof is attached to the invoice</p>
+              </div>
+              <img id="photo-preview-img" src="" alt="Completed job preview" class="hidden w-full h-full object-cover" />
+            </label>
+
+            <button type="button" onclick="useSamplePhoto()" class="mt-2 w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+              Use Sample Completed Photo
+            </button>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">1-Line Completion Note (Optional)</label>
+            <input type="text" id="complete-note-input" placeholder="e.g. Kitchen deep cleaned and counters sanitized." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500" />
+          </div>
+
+          <button onclick="submitCompletedJob()" class="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-sm font-bold shadow-md shadow-emerald-600/25 flex items-center justify-center gap-2 transition">
+            Submit Proof to Owner &amp; Customer
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast-container" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] max-w-[90vw]">
+      <div class="bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-xl border border-slate-700 flex items-center gap-2 toast-enter">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+        <span id="toast-message">Action completed</span>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const SAMPLE_PHOTOS = [
+      "https://placehold.co/600x360/0f172a/38bdf8?text=Sparkling+Clean+Kitchen+%E2%9C%93",
+      "https://placehold.co/600x360/064e3b/6ee7b7?text=Sink+Leak+Repaired+%26+Tested+%E2%9C%93",
+      "https://placehold.co/600x360/1e3a8a/93c5fd?text=Floating+Shelves+Mounted+Level+%E2%9C%93"
+    ];
+
+    function getInitialJobs() {
+      return [
+        {
+          id: 1041,
+          client: "Elena Rostova",
+          phone: "(555) 218-4490",
+          address: "214 Oakwood Ave, Apt 2B",
+          service: "Standard House Cleaning (3BR)",
+          price: 185,
+          tech: "Sarah",
+          time: "9:00 AM",
+          status: "Done",
+          photo: "https://placehold.co/600x360/065f46/a7f3d0?text=Clean+Kitchen+%26+Living+Room+%E2%9C%93",
+          note: "Kitchen, bathrooms, and floors deep cleaned and sanitized.",
+          completedAt: "Today, 10:42 AM"
+        },
+        {
+          id: 1042,
+          client: "Marcus Vance",
+          phone: "(555) 893-1120",
+          address: "789 Pine St",
+          service: "Under-Sink Pipe Leak Repair",
+          price: 220,
+          tech: "Mike",
+          time: "11:00 AM",
+          status: "In Progress",
+          photo: null,
+          note: "",
+          completedAt: null
+        },
+        {
+          id: 1043,
+          client: "Priya Patel",
+          phone: "(555) 402-7765",
+          address: "1050 Cedar Blvd, Suite 4",
+          service: "Faucet Replacement & Seal Check",
+          price: 165,
+          tech: "Alex",
+          time: "1:30 PM",
+          status: "Scheduled",
+          photo: null,
+          note: "",
+          completedAt: null
+        }
+      ];
+    }
+
+    let jobs = [];
+    let appSettings = { setupComplete: false, businessName: 'CrewFlow', phone: '', email: '', workers: [] };
+    let currentLang = 'en';
+    let currentView = 'owner';
+    let currentFilter = 'All';
+    let ownerJobsVisible = true;
+    let currentTech = '';
+    let activeJobId = null;
+    let selectedCustomerJobId = null;
+    let stagedPhotoDataUrl = null;
+    let toastTimer = null;
+
+    const I18N = {
+      en: {
+        mode: 'Field Crew Mode',
+        title: 'My Daily Jobs',
+        worker: 'Worker:',
+        navigate: 'Navigate',
+        call: 'Call',
+        sms: 'Text',
+        start: 'Start Job',
+        complete: 'Mark Complete',
+        doneBanner: 'Done! Proof sent to Owner & Customer.',
+        noJobs: 'No jobs assigned yet',
+        toggle: 'Español'
+      },
+      es: {
+        mode: 'Modo de Equipo',
+        title: 'Mis Trabajos de Hoy',
+        worker: 'Trabajador:',
+        navigate: 'Mapa',
+        call: 'Llamar',
+        sms: 'Mensaje',
+        start: 'Iniciar',
+        complete: 'Completar',
+        doneBanner: '¡Listo! Prueba enviada al Dueño y Cliente.',
+        noJobs: 'No hay trabajos asignados',
+        toggle: 'English'
+      }
+    };
+
+    function toggleLanguage() {
+      currentLang = currentLang === 'en' ? 'es' : 'en';
+      const t = I18N[currentLang];
+      document.getElementById('lang-toggle-btn').textContent = t.toggle;
+      document.getElementById('lbl-worker-mode').textContent = t.mode;
+      document.getElementById('lbl-worker-title').textContent = t.title;
+      document.getElementById('lbl-worker-select').textContent = t.worker;
+      renderWorkerView();
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      const dateEl = document.getElementById('header-date');
+      if (dateEl) {
+        const now = new Date();
+        dateEl.textContent = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+      }
+
+      await loadSettingsFromServer();
+
+      // Detect which real view to open from the URL
+      const path = window.location.pathname;
+      const tabsBar = document.getElementById('role-tabs-bar');
+      const footer = document.getElementById('app-footer');
+      const langBtn = document.getElementById('lang-toggle-btn');
+
+      if (path.startsWith('/worker/')) {
+        const techName = decodeURIComponent(path.split('/worker/')[1] || '');
+        currentTech = techName || (appSettings.workers[0] || '');
+        if (tabsBar) tabsBar.classList.add('hidden');
+        if (footer) footer.classList.add('hidden');
+        if (langBtn) langBtn.classList.remove('hidden');
+        currentView = 'worker';
+        await loadJobsFromServer();
+        switchView('worker');
+      } else if (path.startsWith('/pay/')) {
+        const jobId = Number(path.split('/pay/')[1]);
+        if (jobId) selectedCustomerJobId = jobId;
+        if (tabsBar) tabsBar.classList.add('hidden');
+        if (footer) footer.classList.add('hidden');
+        const pickerWrap = document.getElementById('cust-job-picker-wrap');
+        if (pickerWrap) pickerWrap.classList.add('hidden');
+        currentView = 'customer';
+        await loadJobsFromServer();
+        switchView('customer');
+      } else {
+        // Owner view (/owner or /) — require owner setup or login
+        if (tabsBar) tabsBar.classList.add('hidden');
+        if (sessionStorage.getItem('crewflow_owner_auth') === '1' && appSettings.setupComplete) {
+          currentView = 'owner';
+          await loadJobsFromServer();
+          switchView('owner');
+        } else {
+          showAuthScreen();
+        }
+      }
+    });
+
+    async function loadSettingsFromServer() {
+      try {
+        const res = await fetch('/api/settings');
+        if (res.ok) {
+          appSettings = await res.json();
+          const brand = document.getElementById('header-brand-name');
+          if (brand && appSettings.businessName) brand.textContent = appSettings.businessName;
+          syncWorkerDropdowns();
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function syncWorkerDropdowns() {
+      const techSel = document.getElementById('tech-selector');
+      const jobTech = document.getElementById('job-tech');
+      const workers = appSettings.workers || [];
+      if (techSel) {
+        techSel.innerHTML = workers.length
+          ? workers.map(w => `<option value="${escapeAttr(w)}" class="text-slate-900">${escapeHtml(w)}</option>`).join('')
+          : `<option value="" class="text-slate-900">All</option>`;
+        if (currentTech) techSel.value = currentTech;
+      }
+      if (jobTech) {
+        jobTech.innerHTML = `<option value="All">All Workers (Open)</option>` +
+          workers.map(w => `<option value="${escapeAttr(w)}">${escapeHtml(w)}</option>`).join('');
+      }
+    }
+
+    function showAuthScreen() {
+      document.getElementById('view-owner').classList.add('hidden');
+      document.getElementById('view-worker').classList.add('hidden');
+      document.getElementById('view-customer').classList.add('hidden');
+      document.getElementById('app-footer').classList.add('hidden');
+      document.getElementById('view-auth').classList.remove('hidden');
+
+      if (!appSettings.setupComplete) {
+        document.getElementById('auth-title').textContent = 'Set Up Your Business';
+        document.getElementById('auth-subtitle').textContent = 'Create your Owner account to start dispatching jobs.';
+        document.getElementById('form-setup').classList.remove('hidden');
+        document.getElementById('form-login').classList.add('hidden');
+      } else {
+        document.getElementById('auth-title').textContent = appSettings.businessName || 'Owner Sign In';
+        document.getElementById('auth-subtitle').textContent = 'Enter your owner password to continue.';
+        document.getElementById('form-setup').classList.add('hidden');
+        document.getElementById('form-login').classList.remove('hidden');
+      }
+    }
+
+    async function handleOwnerSetup(e) {
+      e.preventDefault();
+      const payload = {
+        businessName: document.getElementById('setup-biz-name').value.trim(),
+        phone: document.getElementById('setup-biz-phone').value.trim(),
+        email: document.getElementById('setup-biz-email').value.trim(),
+        password: document.getElementById('setup-password').value
+      };
+      const res = await fetch('/api/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        const data = await res.json();
+        appSettings = data.settings;
+        sessionStorage.setItem('crewflow_owner_auth', '1');
+        document.getElementById('view-auth').classList.add('hidden');
+        document.getElementById('app-footer').classList.remove('hidden');
+        const brand = document.getElementById('header-brand-name');
+        if (brand) brand.textContent = appSettings.businessName;
+        await loadJobsFromServer();
+        switchView('owner');
+        showToast('Business account created!');
+      }
+    }
+
+    async function handleOwnerLogin(e) {
+      e.preventDefault();
+      const password = document.getElementById('login-password').value;
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password })
+      });
+      if (!res.ok) {
+        const err = document.getElementById('login-error');
+        err.textContent = 'Incorrect password. Try again.';
+        err.classList.remove('hidden');
+        return;
+      }
+      sessionStorage.setItem('crewflow_owner_auth', '1');
+      document.getElementById('view-auth').classList.add('hidden');
+      document.getElementById('app-footer').classList.remove('hidden');
+      await loadJobsFromServer();
+      switchView('owner');
+    }
+
+    function openWorkersModal() {
+      renderWorkersList();
+      document.getElementById('modal-workers').classList.remove('hidden');
+    }
+    function closeWorkersModal() {
+      document.getElementById('modal-workers').classList.add('hidden');
+    }
+    function renderWorkersList() {
+      const list = document.getElementById('workers-list');
+      const workers = appSettings.workers || [];
+      if (workers.length === 0) {
+        list.innerHTML = `<p class="text-xs text-slate-500 text-center py-4">No workers added yet. Add your first team member above.</p>`;
+        return;
+      }
+      list.innerHTML = workers.map(w => {
+        const link = `${window.location.origin}/worker/${encodeURIComponent(w)}`;
+        return `
+          <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3">
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-slate-900 truncate">${escapeHtml(w)}</p>
+              <a href="${link}" target="_blank" class="text-[11px] text-blue-600 hover:underline truncate block">${link}</a>
+            </div>
+            <button onclick="removeWorker('${escapeAttr(w)}')" class="text-xs font-semibold text-red-600 hover:underline shrink-0">Remove</button>
+          </div>`;
+      }).join('');
+    }
+    async function handleAddWorker(e) {
+      e.preventDefault();
+      const input = document.getElementById('new-worker-name');
+      const name = input.value.trim();
+      if (!name) return;
+      const res = await fetch('/api/workers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        appSettings.workers = data.workers;
+        input.value = '';
+        syncWorkerDropdowns();
+        renderWorkersList();
+        showToast(`${name} added!`);
+      }
+    }
+    async function removeWorker(name) {
+      const res = await fetch(`/api/workers/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      if (res.ok) {
+        const data = await res.json();
+        appSettings.workers = data.workers;
+        syncWorkerDropdowns();
+        renderWorkersList();
+      }
+    }
+
+    async function loadJobsFromServer() {
+      try {
+        const res = await fetch('/api/jobs');
+        if (!res.ok) throw new Error('Failed to load jobs');
+        jobs = await res.json();
+        renderAll();
+      } catch (err) {
+        console.error(err);
+        jobs = [];
+        renderAll();
+      }
+    }
+
+    async function resetDemoData() {
+      try {
+        const res = await fetch('/api/reset', { method: 'POST' });
+        if (!res.ok) throw new Error('Reset failed');
+        jobs = await res.json();
+        currentFilter = 'All';
+        selectedCustomerJobId = null;
+        updateFilterPillStyles();
+        renderAll();
+        showToast('All jobs cleared — starting fresh!');
+      } catch (err) {
+        console.error(err);
+        showToast('Could not reset jobs');
+      }
+    }
+
+    async function resetDemoData() {
+      try {
+        const res = await fetch('/api/reset', { method: 'POST' });
+        if (!res.ok) throw new Error('Reset failed');
+        jobs = await res.json();
+        currentFilter = 'All';
+        selectedCustomerJobId = jobs[0] ? jobs[0].id : null;
+        updateFilterPillStyles();
+        renderAll();
+        showToast('Demo data reset & saved to server');
+      } catch (err) {
+        console.error(err);
+        showToast('Could not reset demo data');
+      }
+    }
+
+    function switchView(view) {
+      currentView = view;
+      const sections = {
+        owner: document.getElementById('view-owner'),
+        worker: document.getElementById('view-worker'),
+        customer: document.getElementById('view-customer')
+      };
+      const tabs = {
+        owner: document.getElementById('tab-owner'),
+        worker: document.getElementById('tab-worker'),
+        customer: document.getElementById('tab-customer')
+      };
+      Object.keys(sections).forEach(key => {
+        const isActive = key === view;
+        sections[key].classList.toggle('hidden', !isActive);
+        if (isActive) {
+          tabs[key].className = "flex flex-col items-center justify-center py-2 px-1.5 rounded-lg transition-all bg-white text-slate-900 shadow-sm";
+          tabs[key].querySelector('span:last-child').className = "text-[9px] sm:text-[10px] font-semibold text-blue-600 mt-0.5 leading-none";
+        } else {
+          tabs[key].className = "flex flex-col items-center justify-center py-2 px-1.5 rounded-lg transition-all text-slate-600 hover:text-slate-900";
+          tabs[key].querySelector('span:last-child').className = "text-[9px] sm:text-[10px] font-medium text-slate-500 mt-0.5 leading-none";
+        }
+      });
+      renderAll();
+    }
+
+    function changeTech(techName) { currentTech = techName; renderWorkerView(); }
+    function setFilter(status) {
+      currentFilter = status;
+      ownerJobsVisible = true;
+      updateFilterPillStyles();
+      renderOwnerView();
+    }
+    function toggleOwnerJobs() {
+      ownerJobsVisible = !ownerJobsVisible;
+      renderOwnerView();
+    }
+
+    function updateFilterPillStyles() {
+      document.querySelectorAll('.filter-pill').forEach(btn => {
+        btn.className = btn.dataset.filter === currentFilter
+          ? "filter-pill shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-900 text-white transition"
+          : "filter-pill shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition";
+      });
+    }
+
+    function getStatusBadge(status) {
+      switch (status) {
+        case 'Scheduled': return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">Scheduled</span>`;
+        case 'In Progress': return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200"><span class="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse"></span>In Progress</span>`;
+        case 'Done': return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-50 text-orange-700 border border-orange-200">Done - Waiting Payment</span>`;
+        case 'Paid': return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white">Paid ✓</span>`;
+        default: return '';
+      }
+    }
+
+    function renderAll() { renderOwnerView(); renderWorkerView(); renderCustomerView(); }
+
+    function renderOwnerView() {
+      document.getElementById('stat-total').textContent = jobs.length;
+      document.getElementById('stat-completed').textContent = jobs.filter(j => j.status === 'Done' || j.status === 'Paid').length;
+      const paidRevenue = jobs.filter(j => j.status === 'Paid').reduce((sum, j) => sum + Number(j.price), 0);
+      document.getElementById('stat-revenue').textContent = `$${paidRevenue.toLocaleString()}`;
+
+      const listEl = document.getElementById('owner-jobs-list');
+      const filtered = currentFilter === 'All' ? jobs : jobs.filter(j => j.status === currentFilter);
+
+      if (!ownerJobsVisible) {
+        listEl.innerHTML = `
+          <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-6 text-center space-y-3 shadow-lg">
+            <p class="text-sm font-bold text-slate-200">${filtered.length} job${filtered.length === 1 ? '' : 's'} hidden</p>
+            <p class="text-xs text-slate-400">Tap below or pick a status pill above to reveal your jobs.</p>
+            <button onclick="toggleOwnerJobs()" class="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white text-sm font-bold px-5 py-2.5 rounded-xl shadow-md shadow-blue-900/40 transition">
+              Reveal Jobs (${filtered.length})
+            </button>
+          </div>`;
+        return;
+      }
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="bg-slate-800 rounded-2xl border border-dashed border-slate-600 p-8 text-center"><p class="text-sm font-semibold text-slate-300">No jobs with this status</p></div>`;
+        return;
+      }
+
+      const hideBar = `
+        <div class="flex items-center justify-between px-1 pb-1">
+          <span class="text-xs font-semibold text-slate-400">Showing ${filtered.length} job${filtered.length === 1 ? '' : 's'}</span>
+          <button onclick="toggleOwnerJobs()" class="text-xs font-bold text-blue-400 hover:text-blue-300 transition">Hide Jobs</button>
+        </div>`;
+
+      listEl.innerHTML = hideBar + filtered.map(job => {
+        const isCompleted = job.status === 'Done' || job.status === 'Paid';
+        const isOpenJob = job.tech === 'All';
+        const cardStyle = isOpenJob
+          ? 'bg-purple-100 border-2 border-purple-500 border-l-[6px] border-l-purple-700 shadow-xl shadow-black/40 hover:border-purple-400'
+          : isCompleted
+            ? 'bg-emerald-50 border-2 border-emerald-400 border-l-[6px] border-l-emerald-600 shadow-xl shadow-black/40 hover:border-emerald-300'
+            : 'bg-white border-2 border-slate-200 border-l-[6px] border-l-blue-600 shadow-xl shadow-black/40 hover:border-blue-300';
+        return `
+          <article class="${cardStyle} rounded-2xl p-4 transition">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <div class="flex items-center flex-wrap gap-1.5">
+                <span class="text-xs font-bold ${isOpenJob ? 'text-purple-900 bg-purple-100 border border-purple-200' : 'text-slate-900 bg-slate-100'} px-2 py-0.5 rounded-md">${job.time}</span>
+                ${isOpenJob ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-600 text-white uppercase tracking-wide">Open Job</span>` : ''}
+                ${getStatusBadge(job.status)}
+              </div>
+              <span class="text-base font-extrabold text-slate-900">$${Number(job.price).toFixed(0)}</span>
+            </div>
+            <h3 class="text-sm font-bold text-slate-900">${escapeHtml(job.client)}</h3>
+            <p class="text-xs text-slate-600 mt-0.5">${escapeHtml(job.service)}</p>
+            <div class="flex items-center gap-1.5 text-xs text-slate-500 mt-2"><span class="truncate">${escapeHtml(job.address)}</span></div>
+            <div class="flex items-center justify-between pt-3 mt-3 border-t border-slate-100">
+              <div class="flex items-center gap-2">
+                <div class="w-6 h-6 rounded-full ${job.tech === 'All' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'} text-[11px] font-bold flex items-center justify-center">${job.tech === 'All' ? '★' : job.tech.charAt(0)}</div>
+                <span class="text-xs font-semibold text-slate-700">${job.tech === 'All' ? 'All Workers' : job.tech}</span>
+              </div>
+              ${isCompleted
+                ? `<button onclick="openCustomerInvoice(${job.id})" class="inline-flex items-center gap-1 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-3 py-1.5 rounded-lg transition">Preview Customer Invoice →</button>`
+                : `<button onclick="jumpToWorkerJob('${job.tech === 'All' ? 'Mike' : job.tech}')" class="text-xs font-semibold text-blue-600 hover:underline">${job.tech === 'All' ? 'Open in Worker View →' : `Open in ${job.tech}'s View →`}</button>`}
+            </div>
+          </article>`;
+      }).join('');
+    }
+
+    function jumpToWorkerJob(techName) { currentTech = techName; document.getElementById('tech-selector').value = techName; switchView('worker'); }
+    function openCustomerInvoice(jobId) { selectedCustomerJobId = jobId; switchView('customer'); }
+
+    function renderWorkerView() {
+      const t = I18N[currentLang];
+      const assigned = jobs.filter(j => !currentTech || j.tech === currentTech || j.tech === 'All');
+      const remaining = assigned.filter(j => j.status === 'Scheduled' || j.status === 'In Progress').length;
+      document.getElementById('tech-summary-line').textContent = `${assigned.length} job${assigned.length === 1 ? '' : 's'} • ${remaining} remaining`;
+      const listEl = document.getElementById('tech-jobs-list');
+      if (assigned.length === 0) {
+        listEl.innerHTML = `<div class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center"><p class="text-sm font-bold text-slate-700">${t.noJobs}</p></div>`;
+        return;
+      }
+      listEl.innerHTML = assigned.map(job => {
+        const isDone = job.status === 'Done' || job.status === 'Paid';
+        const isOpenJob = job.tech === 'All';
+        const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(job.address)}`;
+        const cleanPhone = String(job.phone || '').replace(/[^\d+]/g, '');
+        const smsBody = encodeURIComponent(`Hi ${job.client}, this is ${appSettings.businessName || 'your crew'} regarding your job today.`);
+        const workerCardStyle = isOpenJob
+          ? 'bg-purple-100 border-2 border-purple-400 border-l-[6px] border-l-purple-600 shadow-lg shadow-slate-950/35'
+          : isDone
+            ? 'bg-emerald-50 border-2 border-emerald-300 border-l-[6px] border-l-emerald-500 shadow-lg shadow-slate-950/30'
+            : 'bg-white border border-slate-200 border-l-[6px] border-l-blue-600 shadow-lg shadow-slate-950/35';
+        return `
+          <article class="${workerCardStyle} rounded-2xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-extrabold ${isOpenJob ? 'text-purple-800 bg-purple-100 border border-purple-200' : 'text-blue-700 bg-blue-50'} px-2.5 py-1 rounded-lg">${job.time}</span>
+                ${isOpenJob ? `<span class="text-[10px] font-extrabold text-white bg-purple-600 px-2 py-0.5 rounded-full uppercase tracking-wide">Open</span>` : ''}
+              </div>
+              ${isDone ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Done ✓</span>` : getStatusBadge(job.status)}
+            </div>
+            <div>
+              <h3 class="text-base font-extrabold text-slate-900">${escapeHtml(job.client)}</h3>
+              <p class="text-sm font-medium text-slate-700 mt-0.5">${escapeHtml(job.service)}</p>
+              <p class="text-xs text-slate-500 mt-1">${escapeHtml(job.address)}</p>
+            </div>
+            <div class="grid grid-cols-3 gap-2 pt-1">
+              <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" class="py-3 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center justify-center transition">${t.navigate}</a>
+              <a href="tel:${cleanPhone}" class="py-3 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center justify-center transition">${t.call}</a>
+              <a href="sms:${cleanPhone}?body=${smsBody}" class="py-3 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center justify-center transition">${t.sms}</a>
+            </div>
+            ${isDone
+              ? `<div class="w-full py-3.5 px-3 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold flex items-center justify-center gap-2 text-center">${t.doneBanner}</div>`
+              : `<div class="flex gap-2">
+                  ${job.status === 'Scheduled' ? `<button onclick="startJob(${job.id})" class="flex-1 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm transition">${t.start}</button>` : ''}
+                  <button onclick="openCompleteModal(${job.id})" class="flex-1 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm transition">${t.complete}</button>
+                </div>`}
+          </article>`;
+      }).join('');
+    }
+
+    function renderCustomerView() {
+      const completedJobs = jobs.filter(j => j.status === 'Done' || j.status === 'Paid');
+      const card = document.getElementById('cust-invoice-card');
+      const empty = document.getElementById('cust-empty-state');
+      const pickerWrap = document.getElementById('cust-job-picker-wrap');
+      const select = document.getElementById('cust-job-select');
+
+      if (completedJobs.length === 0) {
+        card.classList.add('hidden'); pickerWrap.classList.add('hidden'); empty.classList.remove('hidden'); return;
+      }
+      card.classList.remove('hidden'); pickerWrap.classList.remove('hidden'); empty.classList.add('hidden');
+      let job = completedJobs.find(j => j.id === selectedCustomerJobId) || completedJobs[completedJobs.length - 1];
+      selectedCustomerJobId = job.id;
+      select.innerHTML = completedJobs.map(j => `<option value="${j.id}" ${j.id === job.id ? 'selected' : ''}>${escapeHtml(j.client)} — $${Number(j.price).toFixed(0)} (${j.status === 'Paid' ? 'Paid' : 'Waiting Payment'})</option>`).join('');
+      document.getElementById('cust-sms-preview').textContent = `"Hi ${job.client}, your ${job.service} is complete! View proof & pay here."`;
+      document.getElementById('cust-inv-number').textContent = `#CF-${job.id}`;
+      document.getElementById('cust-inv-timestamp').textContent = job.completedAt || 'Today';
+      document.getElementById('cust-inv-client').textContent = job.client;
+      document.getElementById('cust-inv-address').textContent = job.address;
+      document.getElementById('cust-inv-service').textContent = job.service;
+      document.getElementById('cust-inv-subtotal').textContent = `$${Number(job.price).toFixed(2)}`;
+      document.getElementById('cust-inv-total').textContent = `$${Number(job.price).toFixed(2)}`;
+      document.getElementById('cust-inv-photo').src = job.photo || SAMPLE_PHOTOS[0];
+      document.getElementById('cust-inv-note').textContent = `"${job.note || 'Work completed cleanly.'}"`;
+      document.getElementById('cust-inv-tech').textContent = `Completed by ${job.tech}`;
+      document.getElementById('cust-btn-pay-label').textContent = `Pay Now ($${Number(job.price).toFixed(2)})`;
+      const isPaid = job.status === 'Paid';
+      document.getElementById('cust-paid-stamp').classList.toggle('hidden', !isPaid);
+      document.getElementById('cust-btn-pay-now').classList.toggle('hidden', isPaid);
+      document.getElementById('cust-receipt-msg').classList.toggle('hidden', !isPaid);
+    }
+
+    function selectCustomerJob(jobId) {
+      selectedCustomerJobId = jobId;
+      renderCustomerView();
+    }
+
+    async function simulateCustomerPayment() {
+      const job = jobs.find(j => j.id === selectedCustomerJobId);
+      if (!job) return;
+      try {
+        const res = await fetch(`/api/jobs/${job.id}/pay`, { method: 'POST' });
+        if (!res.ok) throw new Error('Payment failed');
+        const updated = await res.json();
+        Object.assign(job, updated);
+        renderAll();
+        showToast(`Payment received for ${job.client}!`);
+      } catch (err) {
+        console.error(err);
+        showToast('Could not process payment');
+      }
+    }
+
+    function openAddJobModal() {
+      const dateInput = document.getElementById('job-date');
+      if (dateInput && !dateInput.value) {
+        const now = new Date();
+        const yyyy = now.getFullYear();
+        const mm = String(now.getMonth() + 1).padStart(2, '0');
+        const dd = String(now.getDate()).padStart(2, '0');
+        dateInput.value = `${yyyy}-${mm}-${dd}`;
+      }
+      document.getElementById('modal-add-job').classList.remove('hidden');
+    }
+    function closeAddJobModal() { document.getElementById('modal-add-job').classList.add('hidden'); document.getElementById('form-add-job').reset(); }
+    async function handleCreateJob(e) {
+      e.preventDefault();
+      const rawDate = document.getElementById('job-date').value;
+      const hour = document.getElementById('job-hour').value;
+      const minute = document.getElementById('job-minute').value;
+      const ampm = document.getElementById('job-ampm').value;
+      let formattedDate = '';
+      if (rawDate) {
+        const parts = rawDate.split('-');
+        const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        formattedDate = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ';
+      }
+      const payload = {
+        client: document.getElementById('job-client').value.trim(),
+        phone: document.getElementById('job-phone').value.trim(),
+        address: document.getElementById('job-address').value.trim(),
+        service: document.getElementById('job-service').value.trim(),
+        price: parseFloat(document.getElementById('job-price').value) || 0,
+        tech: document.getElementById('job-tech').value,
+        time: `${formattedDate}${hour}:${minute} ${ampm}`
+      };
+      try {
+        const res = await fetch('/api/jobs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error('Create job failed');
+        const newJob = await res.json();
+        jobs.push(newJob);
+        closeAddJobModal();
+        renderAll();
+        showToast(newJob.tech === 'All' ? 'Open job dispatched to ALL workers & saved!' : `Job dispatched to ${newJob.tech} & saved!`);
+      } catch (err) {
+        console.error(err);
+        showToast('Could not save new job');
+      }
+    }
+
+    function handleCallText(client, phone) { showToast(`Calling/Texting ${client} (${phone})`); }
+    async function startJob(jobId) {
+      const job = jobs.find(j => j.id === jobId);
+      if (!job) return;
+      try {
+        const res = await fetch(`/api/jobs/${jobId}/start`, { method: 'POST' });
+        if (!res.ok) throw new Error('Start job failed');
+        const updated = await res.json();
+        Object.assign(job, updated);
+        renderAll();
+        showToast(`Started job for ${job.client}`);
+      } catch (err) {
+        console.error(err);
+        showToast('Could not update job status');
+      }
+    }
+
+    function openCompleteModal(jobId) {
+      activeJobId = jobId; stagedPhotoDataUrl = null;
+      const job = jobs.find(j => j.id === jobId);
+      if (!job) return;
+      document.getElementById('complete-job-title').textContent = job.service;
+      document.getElementById('complete-job-client').textContent = `${job.client} • ${job.address}`;
+      document.getElementById('complete-job-price').textContent = `$${Number(job.price).toFixed(2)}`;
+      document.getElementById('complete-note-input').value = '';
+      document.getElementById('photo-file-input').value = '';
+      document.getElementById('photo-empty-state').classList.remove('hidden');
+      document.getElementById('photo-preview-img').classList.add('hidden');
+      document.getElementById('photo-preview-img').src = '';
+      document.getElementById('modal-complete-job').classList.remove('hidden');
+    }
+
+    function closeCompleteModal() {
+      document.getElementById('modal-complete-job').classList.add('hidden');
+      activeJobId = null;
+      stagedPhotoDataUrl = null;
+    }
+
+    function handlePhotoSelected(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        stagedPhotoDataUrl = e.target.result;
+        document.getElementById('photo-preview-img').src = stagedPhotoDataUrl;
+        document.getElementById('photo-preview-img').classList.remove('hidden');
+        document.getElementById('photo-empty-state').classList.add('hidden');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function useSamplePhoto() {
+      stagedPhotoDataUrl = SAMPLE_PHOTOS[Math.floor(Math.random() * SAMPLE_PHOTOS.length)];
+      document.getElementById('photo-preview-img').src = stagedPhotoDataUrl;
+      document.getElementById('photo-preview-img').classList.remove('hidden');
+      document.getElementById('photo-empty-state').classList.add('hidden');
+    }
+
+    async function submitCompletedJob() {
+      const job = jobs.find(j => j.id === activeJobId);
+      if (!job) return;
+      const note = document.getElementById('complete-note-input').value.trim();
+      const payload = {
+        photo: stagedPhotoDataUrl || SAMPLE_PHOTOS[0],
+        note: note || 'Work completed cleanly and verified on-site.'
+      };
+      try {
+        const res = await fetch(`/api/jobs/${job.id}/complete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error('Complete job failed');
+        const updated = await res.json();
+        Object.assign(job, updated);
+        selectedCustomerJobId = job.id;
+        closeCompleteModal();
+        renderAll();
+        showToast('Done! Proof saved & sent to Owner & Customer.');
+      } catch (err) {
+        console.error(err);
+        showToast('Could not save completion proof');
+      }
+    }
+
+    function showToast(message) {
+      const container = document.getElementById('toast-container');
+      document.getElementById('toast-message').textContent = message;
+      container.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { container.classList.add('hidden'); }, 2800);
+    }
+    function escapeHtml(str) { return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+    function escapeAttr(str) { return String(str).replace(/'/g, "\\'"); }
+  </script>
+</body>
+</html>
