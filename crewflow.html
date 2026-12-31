@@ -4,6 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CrewFlow — Job Scheduler for Field Crews</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -72,7 +76,11 @@
         <div class="bg-white rounded-3xl p-6 shadow-xl border border-slate-200 space-y-4">
           <div class="text-center space-y-1">
             <h2 id="auth-title" class="text-xl font-extrabold text-slate-900">Owner Sign In</h2>
-            <p id="auth-subtitle" class="text-xs text-slate-500">Enter your password to manage jobs &amp; workers.</p>
+            <p id="auth-subtitle" class="text-xs text-slate-500">Sign in or create your own private business account.</p>
+          </div>
+          <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl gap-1">
+            <button type="button" id="auth-tab-login" onclick="setAuthMode('login')" class="py-2 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm transition">Sign In</button>
+            <button type="button" id="auth-tab-signup" onclick="setAuthMode('signup')" class="py-2 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition">Create Account</button>
           </div>
           <form id="form-setup" onsubmit="handleOwnerSetup(event)" class="hidden space-y-3">
             <div>
@@ -85,7 +93,7 @@
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Business Email</label>
-              <input type="email" id="setup-biz-email" placeholder="you@company.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <input type="email" id="setup-biz-email" required placeholder="you@company.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Create Owner Password</label>
@@ -96,9 +104,14 @@
                 </button>
               </div>
             </div>
-            <button type="submit" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm transition">Create Owner Account</button>
+            <p id="setup-error" class="hidden text-xs font-semibold text-red-600"></p>
+            <button type="submit" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm transition">Create My Private Account</button>
           </form>
-          <form id="form-login" onsubmit="handleOwnerLogin(event)" class="hidden space-y-3">
+          <form id="form-login" onsubmit="handleOwnerLogin(event)" class="space-y-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Business Email</label>
+              <input type="email" id="login-email" required placeholder="you@company.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Owner Password</label>
               <div class="relative">
@@ -240,8 +253,8 @@
     </main>
 
     <footer id="app-footer" class="sticky bottom-0 z-20 bg-white border-t border-slate-200 px-4 py-2.5 flex items-center justify-between text-[11px] text-slate-500">
-      <span>Live Sync Enabled</span>
-      <button onclick="resetDemoData()" class="font-semibold text-red-600 hover:underline">Clear / Reset All Jobs</button>
+      <button onclick="logoutOwner()" class="font-semibold text-slate-700 hover:text-slate-900">Log Out</button>
+      <button onclick="resetDemoData()" class="font-semibold text-red-600 hover:underline">Clear My Jobs</button>
     </footer>
 
     <!-- MODAL: MANAGE WORKERS -->
@@ -393,6 +406,7 @@
     ];
 
     let jobs = [];
+    let currentBizId = localStorage.getItem('crewflow_biz_id') || new URLSearchParams(window.location.search).get('biz') || '';
     let appSettings = { setupComplete: false, businessName: 'CrewFlow', phone: '', email: '', workers: [] };
     let currentLang = 'en';
     let currentView = 'owner';
@@ -458,33 +472,31 @@
     }
 
     function copyWorkerLink(link) {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(link).then(() => showToast('Worker link copied!'));
-      } else {
-        const temp = document.createElement('textarea');
-        temp.value = link;
-        document.body.appendChild(temp);
-        temp.select();
-        document.execCommand('copy');
-        document.body.removeChild(temp);
-        showToast('Worker link copied!');
-      }
+    function apiHeaders() {
+      const h = { 'Content-Type': 'application/json' };
+      if (currentBizId) h['X-Biz-Id'] = currentBizId;
+      return h;
     }
 
-    function syncWorkerDropdowns() {
-      const techSel = document.getElementById('tech-selector');
-      const jobTech = document.getElementById('job-tech');
-      const workers = appSettings.workers || [];
-      if (techSel) {
-        techSel.innerHTML = workers.length
-          ? workers.map(w => `<option value="${escapeAttr(w)}" class="text-slate-900">${escapeHtml(w)}</option>`).join('')
-          : `<option value="" class="text-slate-900">All</option>`;
-        if (currentTech) techSel.value = currentTech;
-      }
-      if (jobTech) {
-        jobTech.innerHTML = `<option value="All">All Workers (Open)</option>` +
-          workers.map(w => `<option value="${escapeAttr(w)}">${escapeHtml(w)}</option>`).join('');
-      }
+    function setAuthMode(mode) {
+      const isSignup = mode === 'signup';
+      document.getElementById('form-setup').classList.toggle('hidden', !isSignup);
+      document.getElementById('form-login').classList.toggle('hidden', isSignup);
+      document.getElementById('auth-tab-signup').className = isSignup
+        ? 'py-2 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm transition'
+        : 'py-2 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition';
+      document.getElementById('auth-tab-login').className = !isSignup
+        ? 'py-2 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm transition'
+        : 'py-2 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition';
+      document.getElementById('login-error').classList.add('hidden');
+      document.getElementById('setup-error').classList.add('hidden');
+    }
+
+    function logoutOwner() {
+      localStorage.removeItem('crewflow_biz_id');
+      currentBizId = '';
+      jobs = [];
+      showAuthScreen();
     }
 
     function showAuthScreen() {
@@ -493,22 +505,13 @@
       document.getElementById('view-customer').classList.add('hidden');
       document.getElementById('app-footer').classList.add('hidden');
       document.getElementById('view-auth').classList.remove('hidden');
-
-      if (!appSettings.setupComplete) {
-        document.getElementById('auth-title').textContent = 'Set Up Your Business';
-        document.getElementById('auth-subtitle').textContent = 'Create your Owner account to start dispatching jobs.';
-        document.getElementById('form-setup').classList.remove('hidden');
-        document.getElementById('form-login').classList.add('hidden');
-      } else {
-        document.getElementById('auth-title').textContent = appSettings.businessName || 'Owner Sign In';
-        document.getElementById('auth-subtitle').textContent = 'Enter your owner password to continue.';
-        document.getElementById('form-setup').classList.add('hidden');
-        document.getElementById('form-login').classList.remove('hidden');
-      }
+      setAuthMode('login');
     }
 
     async function handleOwnerSetup(e) {
       e.preventDefault();
+      const errEl = document.getElementById('setup-error');
+      errEl.classList.add('hidden');
       const payload = {
         businessName: document.getElementById('setup-biz-name').value.trim(),
         phone: document.getElementById('setup-biz-phone').value.trim(),
@@ -520,37 +523,48 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      if (res.ok) {
-        const data = await res.json();
-        appSettings = data.settings;
-        sessionStorage.setItem('crewflow_owner_auth', '1');
-        document.getElementById('view-auth').classList.add('hidden');
-        document.getElementById('app-footer').classList.remove('hidden');
-        const brand = document.getElementById('header-brand-name');
-        if (brand) brand.textContent = appSettings.businessName;
-        await loadJobsFromServer();
-        switchView('owner');
-        showToast('Business account created!');
+      const data = await res.json();
+      if (!res.ok) {
+        errEl.textContent = data.error || 'Could not create account.';
+        errEl.classList.remove('hidden');
+        return;
       }
+      appSettings = data.settings;
+      currentBizId = data.settings.id;
+      localStorage.setItem('crewflow_biz_id', currentBizId);
+      document.getElementById('view-auth').classList.add('hidden');
+      document.getElementById('app-footer').classList.remove('hidden');
+      const brand = document.getElementById('header-brand-name');
+      if (brand) brand.textContent = appSettings.businessName;
+      await loadJobsFromServer();
+      switchView('owner');
+      showToast('Private business account created!');
     }
 
     async function handleOwnerLogin(e) {
       e.preventDefault();
+      const errEl = document.getElementById('login-error');
+      errEl.classList.add('hidden');
+      const email = document.getElementById('login-email').value.trim();
       const password = document.getElementById('login-password').value;
       const res = await fetch('/api/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password })
+        body: JSON.stringify({ email, password })
       });
+      const data = await res.json();
       if (!res.ok) {
-        const err = document.getElementById('login-error');
-        err.textContent = 'Incorrect password. Try again.';
-        err.classList.remove('hidden');
+        errEl.textContent = data.error || 'Incorrect email or password.';
+        errEl.classList.remove('hidden');
         return;
       }
-      sessionStorage.setItem('crewflow_owner_auth', '1');
+      appSettings = data.settings;
+      currentBizId = data.settings.id;
+      localStorage.setItem('crewflow_biz_id', currentBizId);
       document.getElementById('view-auth').classList.add('hidden');
       document.getElementById('app-footer').classList.remove('hidden');
+      const brand = document.getElementById('header-brand-name');
+      if (brand) brand.textContent = appSettings.businessName;
       await loadJobsFromServer();
       switchView('owner');
     }
@@ -570,7 +584,7 @@
         return;
       }
       list.innerHTML = workers.map(w => {
-        const link = `${window.location.origin}/worker/${encodeURIComponent(w)}`;
+        const link = `${window.location.origin}/worker/${encodeURIComponent(w)}?biz=${encodeURIComponent(currentBizId)}`;
         return `
           <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3">
             <div class="min-w-0">
@@ -591,7 +605,7 @@
       if (!name) return;
       const res = await fetch('/api/workers', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: apiHeaders(),
         body: JSON.stringify({ name })
       });
       if (res.ok) {
@@ -604,18 +618,17 @@
       }
     }
     async function removeWorker(name) {
-      const res = await fetch(`/api/workers/${encodeURIComponent(name)}`, { method: 'DELETE' });
-      if (res.ok) {
-        const data = await res.json();
-        appSettings.workers = data.workers;
-        syncWorkerDropdowns();
-        renderWorkersList();
-      }
+      const res = await fetch(`/api/workers/${encodeURIComponent(name)}`, {
+        method: 'DELETE',
+        headers: apiHeaders()
+      });
+      renderAll();
     }
 
+    function changeTech(techName) { currentTech = techName; renderWorkerView(); }
     async function loadJobsFromServer() {
       try {
-        const res = await fetch('/api/jobs');
+        const res = await fetch('/api/jobs', { headers: apiHeaders() });
         if (!res.ok) throw new Error('Failed to load jobs');
         jobs = await res.json();
         renderAll();
@@ -628,7 +641,7 @@
 
     async function resetDemoData() {
       try {
-        const res = await fetch('/api/reset', { method: 'POST' });
+        const res = await fetch('/api/reset', { method: 'POST', headers: apiHeaders() });
         if (!res.ok) throw new Error('Reset failed');
         jobs = await res.json();
         currentFilter = 'All';
@@ -639,62 +652,6 @@
       } catch (err) {
         console.error(err);
         showToast('Could not reset jobs');
-      }
-    }
-
-    function switchView(view) {
-      currentView = view;
-      const sections = {
-        owner: document.getElementById('view-owner'),
-        worker: document.getElementById('view-worker'),
-        customer: document.getElementById('view-customer')
-      };
-      const tabs = {
-        owner: document.getElementById('tab-owner'),
-        worker: document.getElementById('tab-worker'),
-        customer: document.getElementById('tab-customer')
-      };
-      Object.keys(sections).forEach(key => {
-        const isActive = key === view;
-        sections[key].classList.toggle('hidden', !isActive);
-        if (isActive) {
-          tabs[key].className = "flex flex-col items-center justify-center py-2 px-1.5 rounded-lg transition-all bg-white text-slate-900 shadow-sm";
-          tabs[key].querySelector('span:last-child').className = "text-[9px] sm:text-[10px] font-semibold text-blue-600 mt-0.5 leading-none";
-        } else {
-          tabs[key].className = "flex flex-col items-center justify-center py-2 px-1.5 rounded-lg transition-all text-slate-600 hover:text-slate-900";
-          tabs[key].querySelector('span:last-child').className = "text-[9px] sm:text-[10px] font-medium text-slate-500 mt-0.5 leading-none";
-        }
-      });
-      renderAll();
-    }
-
-    function changeTech(techName) { currentTech = techName; renderWorkerView(); }
-    function setFilter(status) {
-      currentFilter = status;
-      ownerJobsVisible = true;
-      updateFilterPillStyles();
-      renderOwnerView();
-    }
-    function toggleOwnerJobs() {
-      ownerJobsVisible = !ownerJobsVisible;
-      renderOwnerView();
-    }
-
-    function updateFilterPillStyles() {
-      document.querySelectorAll('.filter-pill').forEach(btn => {
-        btn.className = btn.dataset.filter === currentFilter
-          ? "filter-pill shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-900 text-white transition"
-          : "filter-pill shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition";
-      });
-    }
-
-    function getStatusBadge(status) {
-      switch (status) {
-        case 'Scheduled': return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">Scheduled</span>`;
-        case 'In Progress': return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200"><span class="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse"></span>In Progress</span>`;
-        case 'Done': return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-50 text-orange-700 border border-orange-200">Done - Waiting Payment</span>`;
-        case 'Paid': return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white">Paid ✓</span>`;
-        default: return '';
       }
     }
 
@@ -860,7 +817,7 @@
       const job = jobs.find(j => j.id === selectedCustomerJobId);
       if (!job) return;
       try {
-        const res = await fetch(`/api/jobs/${job.id}/pay`, { method: 'POST' });
+        const res = await fetch(`/api/jobs/${job.id}/pay`, { method: 'POST', headers: apiHeaders() });
         if (!res.ok) throw new Error('Payment failed');
         const updated = await res.json();
         Object.assign(job, updated);
@@ -906,7 +863,7 @@
       try {
         const res = await fetch('/api/jobs', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: apiHeaders(),
           body: JSON.stringify(payload)
         });
         if (!res.ok) throw new Error('Create job failed');
@@ -925,7 +882,7 @@
       const job = jobs.find(j => j.id === jobId);
       if (!job) return;
       try {
-        const res = await fetch(`/api/jobs/${jobId}/start`, { method: 'POST' });
+        const res = await fetch(`/api/jobs/${jobId}/start`, { method: 'POST', headers: apiHeaders() });
         if (!res.ok) throw new Error('Start job failed');
         const updated = await res.json();
         Object.assign(job, updated);
@@ -989,7 +946,7 @@
       try {
         const res = await fetch(`/api/jobs/${job.id}/complete`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: apiHeaders(),
           body: JSON.stringify(payload)
         });
         if (!res.ok) throw new Error('Complete job failed');
@@ -1022,7 +979,7 @@
       if (dateEl) dateEl.textContent = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
       try {
-        const res = await fetch('/api/settings');
+        const res = await fetch('/api/settings', { headers: apiHeaders() });
         if (res.ok) appSettings = await res.json();
       } catch (err) {
         console.error('Could not load settings:', err);
@@ -1048,7 +1005,7 @@
         await loadJobsFromServer();
         switchView('customer');
       } else {
-        if (!appSettings.setupComplete || sessionStorage.getItem('crewflow_owner_auth') !== '1') {
+        if (!currentBizId || !appSettings.setupComplete) {
           showAuthScreen();
         } else {
           document.getElementById('app-footer').classList.remove('hidden');
