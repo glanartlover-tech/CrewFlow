@@ -18,150 +18,202 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const crypto = require('crypto');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const DATA_FILE = path.join(__dirname, 'jobs.json');
-const SETTINGS_FILE = path.join(__dirname, 'settings.json');
+const DATA_DIR = path.join(__dirname, 'data');
+const ACCOUNTS_FILE = path.join(DATA_DIR, 'accounts.json');
+
+// Ensure data folder exists
+if (!fs.existsSync(DATA_DIR)) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+}
 
 // Allow large JSON bodies so phone proof photos (base64) can be saved cleanly
 app.use(express.json({ limit: '15mb' }));
 app.use(express.static(__dirname));
 
-// Clean, empty starter state (no fake jobs)
-const DEFAULT_SETTINGS = {
-  setupComplete: false,
-  businessName: 'CrewFlow',
-  phone: '',
-  email: '',
-  ownerPassword: '',
-  workers: []
-};
-
-// Helper: Load business settings & workers
-function loadSettings() {
+// Helper: Load all business accounts
+function loadAccounts() {
   try {
-    if (!fs.existsSync(SETTINGS_FILE)) {
-      fs.writeFileSync(SETTINGS_FILE, JSON.stringify(DEFAULT_SETTINGS, null, 2));
-      return { ...DEFAULT_SETTINGS };
-    }
-    return JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
-  } catch (err) {
-    console.error('Error reading settings.json:', err);
-    return { ...DEFAULT_SETTINGS };
-  }
-}
-
-// Helper: Save business settings & workers
-function saveSettings(settings) {
-  try {
-    fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2));
-  } catch (err) {
-    console.error('Error writing settings.json:', err);
-  }
-}
-
-// Helper: Read jobs from disk (starts empty, no fake jobs)
-function loadJobs() {
-  try {
-    if (!fs.existsSync(DATA_FILE)) {
-      fs.writeFileSync(DATA_FILE, JSON.stringify([], null, 2));
+    if (!fs.existsSync(ACCOUNTS_FILE)) {
+      fs.writeFileSync(ACCOUNTS_FILE, JSON.stringify([], null, 2));
       return [];
     }
-    const raw = fs.readFileSync(DATA_FILE, 'utf8');
-    return JSON.parse(raw);
+    return JSON.parse(fs.readFileSync(ACCOUNTS_FILE, 'utf8'));
   } catch (err) {
-    console.error('Error reading jobs.json:', err);
+    console.error('Error reading accounts.json:', err);
     return [];
   }
 }
 
-// Helper: Save jobs to disk
-function saveJobs(jobs) {
+// Helper: Save all business accounts
+function saveAccounts(accounts) {
   try {
-    fs.writeFileSync(DATA_FILE, JSON.stringify(jobs, null, 2));
+    fs.writeFileSync(ACCOUNTS_FILE, JSON.stringify(accounts, null, 2));
   } catch (err) {
-    console.error('Error writing jobs.json:', err);
+    console.error('Error writing accounts.json:', err);
   }
 }
 
-// --- SETTINGS & OWNER AUTH ENDPOINTS ---
+// Helper: Each business gets its own isolated jobs file
+function getJobsFile(bizId) {
+  const safeId = String(bizId || 'default').replace(/[^a-zA-Z0-9_-]/g, '');
+  return path.join(DATA_DIR, `jobs_${safeId}.json`);
+}
+
+function loadJobs(bizId) {
+  const file = getJobsFile(bizId);
+  try {
+    if (!fs.existsSync(file)) {
+      fs.writeFileSync(file, JSON.stringify([], null, 2));
+      return [];
+    }
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (err) {
+    console.error('Error reading jobs file:', err);
+    return [];
+  }
+}
+
+function saveJobs(bizId, jobs) {
+  const file = getJobsFile(bizId);
+  try {
+    fs.writeFileSync(file, JSON.stringify(jobs, null, 2));
+  } catch (err) {
+    console.error('Error writing jobs file:', err);
+  }
+}
+
+// Helper: Get business ID from header or query param
+function getBizId(req) {
+  return req.headers['x-biz-id'] || req.query.biz || null;
+}
+
+// --- MULTI-BUSINESS AUTH ENDPOINTS ---
 app.get('/api/settings', (req, res) => {
-  const s = loadSettings();
-  // Never send the raw password back to the browser
+  const bizId = getBizId(req);
+  if (!bizId) {
+    return res.json({ setupComplete: false, businessName: 'CrewFlow', workers: [] });
+  }
+  const accounts = loadAccounts();
+  const acc = accounts.find(a => a.id === bizId);
+  if (!acc) {
+    return res.json({ setupComplete: false, businessName: 'CrewFlow', workers: [] });
+  }
   res.json({
-    setupComplete: s.setupComplete,
-    businessName: s.businessName,
-    phone: s.phone,
-    email: s.email,
-    workers: s.workers || []
+    id: acc.id,
+    setupComplete: true,
+    businessName: acc.businessName,
+    phone: acc.phone,
+    email: acc.email,
+    workers: acc.workers || []
   });
 });
 
+// Sign up a brand-new business (always starts with 0 jobs and 0 workers)
 app.post('/api/setup', (req, res) => {
   const { businessName, phone, email, password } = req.body;
-  if (!businessName || !password) {
-    return res.status(400).json({ error: 'Business name and password are required.' });
+  if (!businessName || !email || !password) {
+    return res.status(400).json({ error: 'Business name, email, and password are required.' });
   }
-  const s = loadSettings();
-  s.setupComplete = true;
-  s.businessName = businessName.trim();
-  s.phone = (phone || '').trim();
-  s.email = (email || '').trim();
-  s.ownerPassword = password;
-  saveSettings(s);
-  res.json({
+  const accounts = loadAccounts();
+  const cleanEmail = email.trim().toLowerCase();
+  if (accounts.some(a => a.email === cleanEmail)) {
+    return res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
+  }
+
+  const newAcc = {
+    id: crypto.randomBytes(6).toString('hex'),
+    businessName: businessName.trim(),
+    phone: (phone || '').trim(),
+    email: cleanEmail,
+    password: password,
+    workers: [],
+    createdAt: new Date().toISOString()
+  };
+  accounts.push(newAcc);
+  saveAccounts(accounts);
+  // Explicitly initialize an empty jobs file for this new boss
+  saveJobs(newAcc.id, []);
+
+  res.status(201).json({
     ok: true,
     settings: {
-      setupComplete: s.setupComplete,
-      businessName: s.businessName,
-      phone: s.phone,
-      email: s.email,
-      workers: s.workers || []
+      id: newAcc.id,
+      setupComplete: true,
+      businessName: newAcc.businessName,
+      phone: newAcc.phone,
+      email: newAcc.email,
+      workers: []
     }
   });
 });
 
+// Sign in to an existing business using email + password
 app.post('/api/login', (req, res) => {
-  const { password } = req.body;
-  const s = loadSettings();
-  if (!s.setupComplete) {
-    return res.status(400).json({ error: 'Owner account not set up yet.' });
+  const { email, password } = req.body;
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const accounts = loadAccounts();
+  const acc = accounts.find(a => a.email === cleanEmail && a.password === password);
+  if (!acc) {
+    return res.status(401).json({ error: 'Incorrect email or password.' });
   }
-  if (password !== s.ownerPassword) {
-    return res.status(401).json({ error: 'Incorrect password.' });
-  }
-  res.json({ ok: true });
+  res.json({
+    ok: true,
+    settings: {
+      id: acc.id,
+      setupComplete: true,
+      businessName: acc.businessName,
+      phone: acc.phone,
+      email: acc.email,
+      workers: acc.workers || []
+    }
+  });
 });
 
+// --- WORKERS (per business) ---
 app.post('/api/workers', (req, res) => {
+  const bizId = getBizId(req);
   const name = (req.body.name || '').trim();
-  if (!name) return res.status(400).json({ error: 'Worker name is required.' });
-  const s = loadSettings();
-  if (!s.workers) s.workers = [];
-  if (!s.workers.includes(name)) {
-    s.workers.push(name);
-    saveSettings(s);
+  if (!bizId || !name) return res.status(400).json({ error: 'Worker name is required.' });
+
+  const accounts = loadAccounts();
+  const acc = accounts.find(a => a.id === bizId);
+  if (!acc) return res.status(404).json({ error: 'Business not found.' });
+
+  if (!acc.workers) acc.workers = [];
+  if (!acc.workers.includes(name)) {
+    acc.workers.push(name);
+    saveAccounts(accounts);
   }
-  res.json({ workers: s.workers });
+  res.json({ workers: acc.workers });
 });
 
 app.delete('/api/workers/:name', (req, res) => {
+  const bizId = getBizId(req);
   const name = decodeURIComponent(req.params.name);
-  const s = loadSettings();
-  s.workers = (s.workers || []).filter(w => w !== name);
-  saveSettings(s);
-  res.json({ workers: s.workers });
+  const accounts = loadAccounts();
+  const acc = accounts.find(a => a.id === bizId);
+  if (!acc) return res.status(404).json({ error: 'Business not found.' });
+
+  acc.workers = (acc.workers || []).filter(w => w !== name);
+  saveAccounts(accounts);
+  res.json({ workers: acc.workers });
 });
 
-// 1. Get all jobs
+// --- JOBS (strictly isolated per business) ---
 app.get('/api/jobs', (req, res) => {
-  res.json(loadJobs());
+  const bizId = getBizId(req);
+  if (!bizId) return res.json([]);
+  res.json(loadJobs(bizId));
 });
 
-// 2. Owner creates a new job
 app.post('/api/jobs', (req, res) => {
-  const jobs = loadJobs();
+  const bizId = getBizId(req);
+  if (!bizId) return res.status(400).json({ error: 'Missing business ID.' });
+  const jobs = loadJobs(bizId);
   const nextId = jobs.length > 0 ? Math.max(...jobs.map(j => j.id)) + 1 : 1041;
   const newJob = {
     id: nextId,
@@ -170,7 +222,7 @@ app.post('/api/jobs', (req, res) => {
     address: req.body.address || '',
     service: req.body.service || 'Service Call',
     price: Number(req.body.price) || 0,
-    tech: req.body.tech || 'Mike',
+    tech: req.body.tech || 'All',
     time: req.body.time || 'TBD',
     status: 'Scheduled',
     photo: null,
@@ -178,24 +230,24 @@ app.post('/api/jobs', (req, res) => {
     completedAt: null
   };
   jobs.push(newJob);
-  saveJobs(jobs);
+  saveJobs(bizId, jobs);
   res.status(201).json(newJob);
 });
 
-// 3. Worker starts a job
 app.post('/api/jobs/:id/start', (req, res) => {
-  const jobs = loadJobs();
+  const bizId = getBizId(req);
+  const jobs = loadJobs(bizId);
   const job = jobs.find(j => j.id === Number(req.params.id));
   if (!job) return res.status(404).json({ error: 'Job not found' });
 
   job.status = 'In Progress';
-  saveJobs(jobs);
+  saveJobs(bizId, jobs);
   res.json(job);
 });
 
-// 4. Worker marks job complete with proof photo
 app.post('/api/jobs/:id/complete', (req, res) => {
-  const jobs = loadJobs();
+  const bizId = getBizId(req);
+  const jobs = loadJobs(bizId);
   const job = jobs.find(j => j.id === Number(req.params.id));
   if (!job) return res.status(404).json({ error: 'Job not found' });
 
@@ -204,24 +256,24 @@ app.post('/api/jobs/:id/complete', (req, res) => {
   job.photo = req.body.photo || job.photo;
   job.note = req.body.note || 'Work completed cleanly and verified on-site.';
   job.completedAt = 'Today, ' + now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  saveJobs(jobs);
+  saveJobs(bizId, jobs);
   res.json(job);
 });
 
-// 5. Customer pays the invoice
 app.post('/api/jobs/:id/pay', (req, res) => {
-  const jobs = loadJobs();
+  const bizId = getBizId(req);
+  const jobs = loadJobs(bizId);
   const job = jobs.find(j => j.id === Number(req.params.id));
   if (!job) return res.status(404).json({ error: 'Job not found' });
 
   job.status = 'Paid';
-  saveJobs(jobs);
+  saveJobs(bizId, jobs);
   res.json(job);
 });
 
-// 6. Reset all jobs to a clean empty schedule
 app.post('/api/reset', (req, res) => {
-  saveJobs([]);
+  const bizId = getBizId(req);
+  if (bizId) saveJobs(bizId, []);
   res.json([]);
 });
 
