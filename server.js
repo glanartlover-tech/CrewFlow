@@ -5,7 +5,7 @@
  *   1. Put `server.js` and `crewflow.html` in the same folder.
  *   2. Open your terminal (cmd) in that folder and run:
  *        npm init -y
- *        npm install express
+ *        npm install express twilio
  *   3. Start the server:
  *        node server.js
  *   4. Open in your browser:
@@ -25,6 +25,15 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = path.join(__dirname, 'data');
 const ACCOUNTS_FILE = path.join(DATA_DIR, 'accounts.json');
+
+// Ensure data directory exists
+if (!fs.existsSync(DATA_DIR)) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+}
+
+// Parse JSON and URL-encoded bodies (allow larger limit for base64 photos)
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true }));
 
 // Optional Twilio SMS setup (reads from Railway Environment Variables)
 const TWILIO_SID = process.env.TWILIO_ACCOUNT_SID;
@@ -47,6 +56,20 @@ async function sendRealSms(to, body) {
   } catch (err) {
     console.error('SMS send error:', err.message);
     return false;
+  }
+}
+
+// Helper: Load all business accounts
+function loadAccounts() {
+  try {
+    if (!fs.existsSync(ACCOUNTS_FILE)) {
+      fs.writeFileSync(ACCOUNTS_FILE, JSON.stringify([], null, 2));
+      return [];
+    }
+    return JSON.parse(fs.readFileSync(ACCOUNTS_FILE, 'utf8'));
+  } catch (err) {
+    console.error('Error reading accounts.json:', err);
+    return [];
   }
 }
 
@@ -224,6 +247,29 @@ app.post('/api/jobs', (req, res) => {
     address: req.body.address || '',
     service: req.body.service || 'Service Call',
     price: Number(req.body.price) || 0,
+    tech: req.body.tech || 'All',
+    time: req.body.time || 'Today',
+    status: 'Scheduled',
+    photo: null,
+    note: '',
+    completedAt: null
+  };
+  jobs.push(newJob);
+  saveJobs(bizId, jobs);
+  res.status(201).json(newJob);
+});
+
+app.post('/api/jobs/:id/start', (req, res) => {
+  const bizId = getBizId(req);
+  const jobs = loadJobs(bizId);
+  const job = jobs.find(j => j.id === Number(req.params.id));
+  if (!job) return res.status(404).json({ error: 'Job not found' });
+
+  job.status = 'In Progress';
+  saveJobs(bizId, jobs);
+  res.json(job);
+});
+
 app.post('/api/jobs/:id/complete', async (req, res) => {
   const bizId = getBizId(req);
   const jobs = loadJobs(bizId);
@@ -263,6 +309,11 @@ app.post('/api/reset', (req, res) => {
   const bizId = getBizId(req);
   if (bizId) saveJobs(bizId, []);
   res.json([]);
+});
+
+// Serve manifest.json if present
+app.get('/manifest.json', (req, res) => {
+  res.sendFile(path.join(__dirname, 'manifest.json'));
 });
 
 // Serve the web app for all main routes
