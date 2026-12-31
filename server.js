@@ -19,32 +19,34 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
+const twilio = require('twilio');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = path.join(__dirname, 'data');
 const ACCOUNTS_FILE = path.join(DATA_DIR, 'accounts.json');
 
-// Ensure data folder exists
-if (!fs.existsSync(DATA_DIR)) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-}
+// Optional Twilio SMS setup (reads from Railway Environment Variables)
+const TWILIO_SID = process.env.TWILIO_ACCOUNT_SID;
+const TWILIO_TOKEN = process.env.TWILIO_AUTH_TOKEN;
+const TWILIO_FROM = process.env.TWILIO_PHONE_NUMBER;
+const smsClient = (TWILIO_SID && TWILIO_TOKEN) ? twilio(TWILIO_SID, TWILIO_TOKEN) : null;
 
-// Allow large JSON bodies so phone proof photos (base64) can be saved cleanly
-app.use(express.json({ limit: '15mb' }));
-app.use(express.static(__dirname));
-
-// Helper: Load all business accounts
-function loadAccounts() {
+async function sendRealSms(to, body) {
+  if (!smsClient || !TWILIO_FROM || !to) {
+    console.log(`[SMS skipped - configure Twilio env vars] To: ${to} | ${body}`);
+    return false;
+  }
   try {
-    if (!fs.existsSync(ACCOUNTS_FILE)) {
-      fs.writeFileSync(ACCOUNTS_FILE, JSON.stringify([], null, 2));
-      return [];
-    }
-    return JSON.parse(fs.readFileSync(ACCOUNTS_FILE, 'utf8'));
+    // Normalize US numbers to E.164 (+1XXXXXXXXXX) if needed
+    const digits = String(to).replace(/\D/g, '');
+    const formattedTo = to.startsWith('+') ? to : (digits.length === 10 ? `+1${digits}` : `+${digits}`);
+    await smsClient.messages.create({ from: TWILIO_FROM, to: formattedTo, body });
+    console.log(`✅ Real SMS sent to ${formattedTo}`);
+    return true;
   } catch (err) {
-    console.error('Error reading accounts.json:', err);
-    return [];
+    console.error('SMS send error:', err.message);
+    return false;
   }
 }
 
@@ -222,30 +224,7 @@ app.post('/api/jobs', (req, res) => {
     address: req.body.address || '',
     service: req.body.service || 'Service Call',
     price: Number(req.body.price) || 0,
-    tech: req.body.tech || 'All',
-    time: req.body.time || 'TBD',
-    status: 'Scheduled',
-    photo: null,
-    note: '',
-    completedAt: null
-  };
-  jobs.push(newJob);
-  saveJobs(bizId, jobs);
-  res.status(201).json(newJob);
-});
-
-app.post('/api/jobs/:id/start', (req, res) => {
-  const bizId = getBizId(req);
-  const jobs = loadJobs(bizId);
-  const job = jobs.find(j => j.id === Number(req.params.id));
-  if (!job) return res.status(404).json({ error: 'Job not found' });
-
-  job.status = 'In Progress';
-  saveJobs(bizId, jobs);
-  res.json(job);
-});
-
-app.post('/api/jobs/:id/complete', (req, res) => {
+app.post('/api/jobs/:id/complete', async (req, res) => {
   const bizId = getBizId(req);
   const jobs = loadJobs(bizId);
   const job = jobs.find(j => j.id === Number(req.params.id));
@@ -257,6 +236,15 @@ app.post('/api/jobs/:id/complete', (req, res) => {
   job.note = req.body.note || 'Work completed cleanly and verified on-site.';
   job.completedAt = 'Today, ' + now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   saveJobs(bizId, jobs);
+
+  // Send a real SMS invoice link to the customer when a job is completed
+  const baseUrl = `${req.protocol}://${req.get('host')}`;
+  const payLink = `${baseUrl}/pay/${job.id}?biz=${encodeURIComponent(bizId)}`;
+  await sendRealSms(
+    job.phone,
+    `Hi ${job.client}, your ${job.service} ($${Number(job.price).toFixed(2)}) is complete! View proof & pay here: ${payLink}`
+  );
+
   res.json(job);
 });
 
